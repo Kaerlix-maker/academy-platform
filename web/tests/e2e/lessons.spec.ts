@@ -45,6 +45,8 @@ test("teacher publishes a lesson with video and PDF; student reads and downloads
   await page.getByRole("button", { name: "أنشئ الدرس" }).click();
   await page.waitForURL(/\/teacher\/lessons\//);
   await page.getByRole("link", { name: className }).click();
+  await page.waitForURL(/\/teacher\/classes\//);
+  await expect(page.getByText(draft)).toBeVisible();
 
   // --- teacher: a published lesson with video and a PDF
   await page.fill("#f-title", published);
