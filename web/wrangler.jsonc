@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "yahia-academy",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  // Public values only (row-level security protects the data). Never put the
+  // Supabase secret / service_role key here.
+  "vars": {
+    "NEXT_PUBLIC_SUPABASE_URL": "https://dvpgmaiwwkruawtfyivr.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ivQopOTqMaYWxDcSZK63nA_AKymwDcM"
+  },
+  "observability": { "enabled": true }
+}
