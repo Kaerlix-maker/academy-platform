@@ -98,7 +98,7 @@ export default async function TeacherAssignmentPage({ params }: { params: Promis
                     <span className="flex items-center gap-2 text-sm text-ink-soft">
                       <Clock aria-hidden className="h-4 w-4" /> {formatAlgiers(s.submitted_at)}
                       {late ? <span className="chip text-pen">متأخر</span> : null}
-                      {s.graded_at ? <span className="chip text-board-strong">{Number(s.score)} / {max}</span> : null}
+                      {s.graded_at ? <span dir="ltr" className="chip text-board-strong">{Number(s.score)} / {max}</span> : null}
                     </span>
                   </header>
                   {s.content.trim() ? <p className="paper whitespace-pre-line p-4 leading-8">{s.content}</p> : null}

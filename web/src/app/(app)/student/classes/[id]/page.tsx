@@ -116,7 +116,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
                       <span className="block truncate font-medium">{a.title}</span>
                       <span className="block text-xs text-ink-soft">{a.due_at ? `آخر أجل: ${formatAlgiers(a.due_at)}` : "بلا موعد نهائي"}</span>
                     </span>
-                    <span className={`chip shrink-0 ${status.cls}`}>{status.text}</span>
+                    <span dir={mine?.graded_at ? "ltr" : undefined} className={`chip shrink-0 ${status.cls}`}>{status.text}</span>
                   </Link>
                 </li>
               );

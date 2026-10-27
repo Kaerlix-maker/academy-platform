@@ -59,7 +59,7 @@ export default async function StudentAssignmentPage({ params }: { params: Promis
       {graded ? (
         <section className="glass space-y-2 rounded-3xl p-6" aria-live="polite">
           <p className="text-sm text-ink-soft">علامتك</p>
-          <p className="font-display text-4xl">{Number(sub!.score)} <span className="text-xl text-ink-soft">/ {max}</span></p>
+          <p dir="ltr" className="text-end font-display text-4xl">{Number(sub!.score)} <span className="text-xl text-ink-soft">/ {max}</span></p>
           {sub!.feedback ? <p className="text-ink-soft">ملاحظة الأستاذ: {sub!.feedback}</p> : null}
         </section>
       ) : hasAnswer ? (

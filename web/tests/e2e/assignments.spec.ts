@@ -17,6 +17,15 @@ async function logout(page: Page) {
   await page.waitForURL(/\/login$/);
 }
 
+async function expectUniqueIds(page: Page) {
+  const dupes = await page.evaluate(() => {
+    const seen = new Map<string, number>();
+    document.querySelectorAll("[id]").forEach((el) => seen.set(el.id, (seen.get(el.id) ?? 0) + 1));
+    return [...seen].filter(([, n]) => n > 1).map(([id]) => id);
+  });
+  expect(dupes, "duplicate element ids on the page").toEqual([]);
+}
+
 function tomorrowLocal() {
   const d = new Date(Date.now() + 26 * 3600 * 1000);
   return d.toISOString().slice(0, 16);
@@ -37,18 +46,21 @@ test("teacher assigns, student submits text and a photo, teacher grades, student
   const card = page.locator("li", { hasText: className });
   await expect(card).toBeVisible();
   const code = (await card.locator(".ticket").textContent())!.replace("-", "").trim();
+  await expectUniqueIds(page);
   await card.getByRole("link", { name: "الدروس والطلاب" }).click();
   await page.waitForURL(/\/teacher\/classes\//);
+  await expectUniqueIds(page);
 
   await page.getByText("واجب جديد").click();
-  await page.fill("#f-title", title);
-  await page.fill("#f-instructions", "حل المعادلة 2x = 4");
-  await page.fill("#f-dueAt", tomorrowLocal());
-  await page.fill("#f-maxScore", "20");
+  await page.fill("#a-title", title);
+  await page.fill("#a-instructions", "حل المعادلة 2x = 4");
+  await page.fill("#a-dueAt", tomorrowLocal());
+  await page.fill("#a-maxScore", "20");
   await page.getByLabel(/منشور للطلاب/).check();
   await page.getByRole("button", { name: "أنشئ الواجب" }).click();
   await page.waitForURL(/\/teacher\/assignments\//);
   const assignmentUrl = page.url();
+  await expectUniqueIds(page);
   await expect(page.getByText("لم يسلّم أي طالب بعد.")).toBeVisible();
   await logout(page);
 

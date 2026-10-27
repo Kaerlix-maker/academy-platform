@@ -23,15 +23,17 @@ export function SubmitButton({ children, pendingText, className = "" }: {
   );
 }
 
-export function Field({ label, name, type = "text", state, hint, ...rest }: {
+export function Field({ label, name, type = "text", state, hint, idPrefix = "f", ...rest }: {
   label: string;
   name: string;
   type?: string;
   state: FormState;
   hint?: string;
+  /** Use a different prefix when two forms with the same field names share a page. */
+  idPrefix?: string;
 } & React.InputHTMLAttributes<HTMLInputElement>) {
   const error = state?.fields?.[name];
-  const id = `f-${name}`;
+  const id = `${idPrefix}-${name}`;
   return (
     <div className="space-y-1.5">
       <label htmlFor={id} className="block text-sm font-medium">{label}</label>

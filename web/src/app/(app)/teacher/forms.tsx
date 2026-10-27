@@ -70,6 +70,8 @@ export function JoinSchoolForm() {
 }
 
 export function CreateClassForm({ academyId }: { academyId?: string }) {
+  // Several of these forms can share the teacher page (own academy + schools).
+  const prefix = academyId ? `s${academyId.slice(0, 8)}` : "f";
   const [state, action] = useActionState(createClass, null as FormState);
   const ref = useResetOnSuccess(state);
   return (
@@ -77,8 +79,9 @@ export function CreateClassForm({ academyId }: { academyId?: string }) {
       {academyId ? <input type="hidden" name="academyId" value={academyId} /> : null}
       <FormMessage state={state} />
       <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
-        <Field label="اسم القسم" name="name" required state={state} placeholder="مثال: رياضيات 3 ثانوي" />
+        <Field idPrefix={prefix} label="اسم القسم" name="name" required state={state} placeholder="مثال: رياضيات 3 ثانوي" />
         <Field
+          idPrefix={prefix}
           label="السعر الشهري (دج)"
           name="monthlyPrice"
           type="number"
@@ -212,11 +215,11 @@ function AssignmentFields({ state, a }: { state: FormState; a?: AssignmentInput 
   const v = state?.values;
   return (
     <>
-      <Field label="عنوان الواجب" name="title" required state={state} defaultValue={v?.title ?? a?.title ?? ""} placeholder="مثال: تمارين الصفحة 45" />
+      <Field idPrefix="a" label="عنوان الواجب" name="title" required state={state} defaultValue={v?.title ?? a?.title ?? ""} placeholder="مثال: تمارين الصفحة 45" />
       <div className="space-y-1.5">
-        <label htmlFor="f-instructions" className="block text-sm font-medium">التعليمات (اختياري)</label>
+        <label htmlFor="a-instructions" className="block text-sm font-medium">التعليمات (اختياري)</label>
         <textarea
-          id="f-instructions"
+          id="a-instructions"
           name="instructions"
           rows={4}
           className="field leading-8"
@@ -226,6 +229,7 @@ function AssignmentFields({ state, a }: { state: FormState; a?: AssignmentInput 
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
+          idPrefix="a"
           label="الموعد النهائي (اختياري)"
           name="dueAt"
           type="datetime-local"
@@ -235,6 +239,7 @@ function AssignmentFields({ state, a }: { state: FormState; a?: AssignmentInput 
           hint="بتوقيت الجزائر"
         />
         <Field
+          idPrefix="a"
           label="العلامة القصوى"
           name="maxScore"
           type="number"
