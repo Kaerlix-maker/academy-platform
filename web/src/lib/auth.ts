@@ -59,3 +59,9 @@ export async function requireStudent(): Promise<CurrentUser> {
   if (user.accountType !== "student") redirect("/dashboard");
   return user;
 }
+
+export async function requireAdmin(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (!user.isAdmin) redirect("/dashboard");
+  return user;
+}

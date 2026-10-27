@@ -10,6 +10,7 @@ import {
   gradeSubmission,
   joinSchool,
   recordLessonFile,
+  recordStaffPayout,
   updateAssignment,
   updateLesson,
 } from "./actions";
@@ -323,6 +324,29 @@ export function GradeForm({ submissionId, maxScore, score, feedback }: {
         <SubmitButton pendingText="جارٍ الحفظ…">{score === null ? "صحّح" : "عدّل العلامة"}</SubmitButton>
       </div>
       {state?.fields?.score ? <p className="text-sm text-pen">{state.fields.score}</p> : null}
+    </form>
+  );
+}
+
+export function StaffPayoutForm({ staff }: { staff: { id: string; name: string }[] }) {
+  const [state, action] = useActionState(recordStaffPayout, null as FormState);
+  const ref = useResetOnSuccess(state);
+  return (
+    <form ref={ref} action={action} className="space-y-3" noValidate>
+      <FormMessage state={state} />
+      <div className="grid gap-3 sm:grid-cols-[1fr_9rem_1fr_auto] sm:items-end">
+        <div className="space-y-1.5">
+          <label htmlFor="sp-teacher" className="block text-sm font-medium">الأستاذ</label>
+          <select id="sp-teacher" name="teacherId" className="field" defaultValue="">
+            <option value="" disabled>اختر…</option>
+            {staff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          {state?.fields?.teacherId ? <p className="text-sm text-pen">{state.fields.teacherId}</p> : null}
+        </div>
+        <Field idPrefix="sp" label="المبلغ (دج)" name="amount" type="number" inputMode="numeric" min={1} dir="ltr" state={state} />
+        <Field idPrefix="sp" label="ملاحظة (اختياري)" name="note" state={state} placeholder="مثال: أجرة أكتوبر" />
+        <SubmitButton pendingText="جارٍ التسجيل…">سجّل</SubmitButton>
+      </div>
     </form>
   );
 }

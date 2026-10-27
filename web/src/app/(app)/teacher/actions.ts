@@ -395,3 +395,26 @@ export async function gradeSubmission(_: FormState, formData: FormData): Promise
   revalidatePath(`/teacher/assignments/${data.assignment_id}`);
   return { success: "حُفظت العلامة.", values: raw };
 }
+
+// ------------------------------------------------------------ staff payouts (school owner)
+
+export async function recordStaffPayout(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const teacherId = id(formData.get("teacherId"));
+  const raw = { amount: String(formData.get("amount") ?? ""), note: String(formData.get("note") ?? "").trim() };
+  if (!teacherId) return { fields: { teacherId: "اختر الأستاذ." }, values: raw };
+  const amount = Number(raw.amount);
+  if (!Number.isInteger(amount) || amount <= 0) return { fields: { amount: "أدخل مبلغًا صحيحًا بالدينار." }, values: raw };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("record_staff_payout", { p_teacher: teacherId, p_amount: amount, p_note: raw.note || null });
+  if (error) {
+    const m = error.message;
+    const msg = /exceeds what the academy has earned/i.test(m)
+      ? "المبلغ أكبر مما استلمته المدرسة ولم توزعه بعد."
+      : toArabicError(error);
+    return { error: msg, values: raw };
+  }
+  revalidatePath("/teacher/earnings");
+  return { success: "سُجِّل ما سلّمته للأستاذ، وسيراه في حسابه." };
+}

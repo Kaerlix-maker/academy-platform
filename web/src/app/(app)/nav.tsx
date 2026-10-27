@@ -2,16 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, LogOut, ShieldCheck } from "lucide-react";
+import { LayoutGrid, LogOut, ShieldCheck, Wallet } from "lucide-react";
 import { signOut } from "../(auth)/actions";
 
-type Item = { href: string; label: string; icon: "grid" | "shield" };
+type Item = { href: string; label: string; icon: "grid" | "shield" | "wallet" };
 
-const ICONS = { grid: LayoutGrid, shield: ShieldCheck };
+const ICONS = { grid: LayoutGrid, shield: ShieldCheck, wallet: Wallet };
 
-function NavLink({ item, path }: { item: Item; path: string }) {
+// The most specific matching link is the active one (/teacher/earnings beats /teacher).
+function activeHref(items: Item[], path: string) {
+  return items
+    .filter((i) => path === i.href || path.startsWith(i.href + "/"))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
+}
+
+function NavLink({ item, active }: { item: Item; active: boolean }) {
   const Icon = ICONS[item.icon];
-  const active = path === item.href || path.startsWith(item.href + "/");
   return (
     <Link
       href={item.href}
@@ -42,6 +48,7 @@ function SignOutButton() {
 
 export function Nav({ items }: { items: Item[] }) {
   const path = usePathname();
+  const current = activeHref(items, path);
   return (
     <>
       {/* Desktop: slim icon rail on the start side (right in RTL) */}
@@ -49,7 +56,7 @@ export function Nav({ items }: { items: Item[] }) {
         aria-label="القائمة الرئيسية"
         className="glass sticky top-4 hidden h-[calc(100dvh-2rem)] w-20 shrink-0 flex-col items-stretch gap-1 rounded-[1.75rem] p-2 md:flex"
       >
-        {items.map((i) => <NavLink key={i.href} item={i} path={path} />)}
+        {items.map((i) => <NavLink key={i.href} item={i} active={i.href === current} />)}
         <div className="mt-auto"><SignOutButton /></div>
       </nav>
 
@@ -58,7 +65,7 @@ export function Nav({ items }: { items: Item[] }) {
         aria-label="القائمة الرئيسية"
         className="glass fixed inset-x-0 bottom-4 z-20 mx-auto flex w-fit gap-1 rounded-full px-2 py-1.5 md:hidden"
       >
-        {items.map((i) => <NavLink key={i.href} item={i} path={path} />)}
+        {items.map((i) => <NavLink key={i.href} item={i} active={i.href === current} />)}
         <SignOutButton />
       </nav>
     </>

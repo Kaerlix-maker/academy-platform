@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { ChevronRight, FileText, Lock, PlayCircle } from "lucide-react";
 import { formatAlgiers } from "@/lib/time";
 import { requireStudent } from "@/lib/auth";
+import { formatPeriod, nextPeriod, periodOf, STATUS_LABEL, type PaymentStatus } from "@/lib/period";
+import { PayForm } from "./pay-form";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "دروس القسم" };
@@ -45,6 +47,24 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
       : { data: [] };
   const now = new Date();
 
+  // Subscription: this student's payments for this class, and where to pay.
+  const [{ data: payments }, { data: settings }] = await Promise.all([
+    supabase
+      .from("payments")
+      .select("id, period_month, amount_dzd, status, rejection_reason, submitted_at")
+      .eq("class_id", id)
+      .eq("student_id", user.id)
+      .order("submitted_at", { ascending: false }),
+    supabase.from("platform_settings").select("payee_name, baridimob_rip, ccp_account").maybeSingle(),
+  ]);
+  const thisMonth = periodOf(now);
+  const months = [thisMonth, nextPeriod(thisMonth)];
+  const live = new Set(
+    (payments ?? []).filter((p) => p.status === "pending" || p.status === "confirmed").map((p) => p.period_month as string),
+  );
+  const payable = months.filter((m) => !live.has(m));
+  const current = (payments ?? []).find((p) => p.period_month === thisMonth && p.status !== "rejected");
+
   return (
     <>
       <Link href="/student" className="inline-flex items-center gap-1 text-sm text-ink-soft hover:text-ink">
@@ -63,7 +83,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
             <h2 className="text-lg font-semibold">دروس هذا القسم مقفلة</h2>
             <p className="text-ink-soft">
               انتهت مهلة الأيام الأولى ولم يُسجَّل اشتراك هذا الشهر ({new Intl.NumberFormat("ar-DZ").format(cls.monthly_price_dzd)} دج).
-              تواصل مع أستاذك أو مع إدارة المنصة لإتمام الدفع.
+              ادفع من قسم الاشتراك في الأسفل، وتُفتح الدروس فور إرسال الدفعة.
             </p>
           </div>
         </section>
@@ -124,6 +144,46 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           </ul>
         </section>
       ) : null}
+
+      <section id="subscription" className="glass space-y-5 rounded-3xl p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg">الاشتراك الشهري</h2>
+          <span className={`chip ${current?.status === "confirmed" ? "text-board-strong" : current ? "text-marker" : "text-ink-soft"}`}>
+            {formatPeriod(thisMonth)}: {current ? STATUS_LABEL[current.status as PaymentStatus] : "غير مدفوع"}
+          </span>
+        </div>
+
+        {payable.length > 0 ? (
+          <PayForm
+            classId={cls.id}
+            userId={user.id}
+            price={cls.monthly_price_dzd}
+            periods={payable}
+            payee={{ name: settings?.payee_name ?? null, rip: settings?.baridimob_rip ?? null, ccp: settings?.ccp_account ?? null }}
+          />
+        ) : (
+          <p className="text-ink-soft">اشتراكك للشهر الحالي والقادم مسجّل.</p>
+        )}
+
+        {(payments ?? []).length > 0 ? (
+          <div className="space-y-2 border-t border-white/10 pt-4">
+            <h3 className="text-base">سجل الدفعات</h3>
+            <ul className="space-y-2">
+              {(payments ?? []).map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-black/20 p-3 text-sm">
+                  <span>{formatPeriod(p.period_month as string)} · {new Intl.NumberFormat("ar-DZ").format(p.amount_dzd)} دج</span>
+                  <span className={`chip ${p.status === "confirmed" ? "text-board-strong" : p.status === "rejected" ? "text-pen" : "text-marker"}`}>
+                    {STATUS_LABEL[p.status as PaymentStatus]}
+                  </span>
+                  {p.status === "rejected" && p.rejection_reason ? (
+                    <span className="w-full text-pen">سبب الرفض: {p.rejection_reason}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </section>
     </>
   );
 }

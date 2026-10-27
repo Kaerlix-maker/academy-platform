@@ -131,3 +131,46 @@ export async function deleteSubmissionFile(formData: FormData) {
   if (deleted?.length) await supabase.storage.from("submission-files").remove([f.storage_path]);
   revalidatePath(`/student/assignments/${aid}`);
 }
+
+// ------------------------------------------------------------ payments
+
+function paymentError(error: { message?: string }) {
+  const m = error.message ?? "";
+  if (/current or the next month/i.test(m)) return "يمكنك الدفع للشهر الحالي أو القادم فقط.";
+  if (/transaction number is required/i.test(m)) return "اكتب رقم العملية الظاهر في إيصال BaridiMob.";
+  if (/upload the receipt first/i.test(m)) return "لم يكتمل رفع صورة الإيصال. أعد المحاولة.";
+  if (/too many payment submissions/i.test(m)) return "أرسلت دفعات كثيرة اليوم. أعد المحاولة غدًا.";
+  if (/already pending or confirmed/i.test(m)) return "لديك دفعة لهذا الشهر قيد المراجعة أو مؤكَّدة.";
+  if (/not a member/i.test(m)) return "لست عضوًا في هذا القسم.";
+  return toArabicError(error);
+}
+
+export async function submitPayment(input: {
+  classId: string;
+  period: string;
+  reference: string;
+  receiptPath: string;
+}): Promise<FormState> {
+  const user = await requireStudent();
+  const classId = uuid.safeParse(input.classId).data;
+  if (!classId) return { error: "القسم غير موجود." };
+  if (!/^\d{4}-\d{2}-01$/.test(input.period)) return { error: "اختر الشهر." };
+  const reference = input.reference.trim();
+  if (reference.length < 3 || reference.length > 100) return { fields: { reference: "اكتب رقم العملية كما في الإيصال." } };
+  if (!input.receiptPath.startsWith(`${user.id}/`)) return { error: "مسار الإيصال غير صحيح." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_baridimob_payment", {
+    p_class: classId,
+    p_period: input.period,
+    p_reference: reference,
+    p_receipt_path: input.receiptPath,
+  });
+  if (error) {
+    await supabase.storage.from("payment-receipts").remove([input.receiptPath]);
+    console.error("submitPayment", error.message);
+    return { error: paymentError(error) };
+  }
+  revalidatePath(`/student/classes/${classId}`);
+  return { success: "وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة، وتبقى دروسك مفتوحة أثناء المراجعة." };
+}

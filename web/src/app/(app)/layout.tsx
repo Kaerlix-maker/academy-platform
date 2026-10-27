@@ -7,7 +7,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const home = user.accountType === "teacher" ? "/teacher" : "/student";
   const items = [
     { href: home, label: user.accountType === "teacher" ? "أكاديميتي" : "أقسامي", icon: "grid" as const },
-    // The admin link is added together with the admin pages (phase 2).
+    ...(user.accountType === "teacher" ? [{ href: "/teacher/earnings", label: "مداخيلي", icon: "wallet" as const }] : []),
+    ...(user.isAdmin ? [{ href: "/admin", label: "الإدارة", icon: "shield" as const }] : []),
   ];
 
   return (
