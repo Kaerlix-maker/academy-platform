@@ -1,32 +1,70 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
-import { createAcademy, createClass } from "./actions";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { FileUp } from "lucide-react";
+import { createAcademy, createClass, createLesson, joinSchool, recordLessonFile, updateLesson } from "./actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
+import { createClient } from "@/lib/supabase/client";
+import { ACCEPT_ATTR, checkFile, storageKey } from "@/lib/media";
+
+function useResetOnSuccess(state: FormState) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state?.success) ref.current?.reset();
+  }, [state]);
+  return ref;
+}
 
 export function CreateAcademyForm() {
   const [state, action] = useActionState(createAcademy, null as FormState);
   return (
     <form action={action} className="space-y-4" noValidate>
       <FormMessage state={state} />
-      <Field label="اسم الأكاديمية" name="name" required state={state} placeholder="مثال: أكاديمية الأستاذ أحمد للرياضيات" />
+      <Field label="اسم الأكاديمية أو المدرسة" name="name" required state={state} placeholder="مثال: مدرسة النجاح للدعم" />
       <div className="space-y-1.5">
         <label htmlFor="f-description" className="block text-sm font-medium">وصف قصير (اختياري)</label>
-        <textarea id="f-description" name="description" rows={3} className="field" defaultValue={state?.values?.description} />
+        <textarea id="f-description" name="description" rows={2} className="field" defaultValue={state?.values?.description} />
       </div>
       <SubmitButton pendingText="جارٍ الإنشاء…">أنشئ الأكاديمية</SubmitButton>
     </form>
   );
 }
 
-export function CreateClassForm() {
+export function JoinSchoolForm() {
+  const [state, action] = useActionState(joinSchool, null as FormState);
+  const ref = useResetOnSuccess(state);
+  const error = state?.fields?.code;
+  return (
+    <form ref={ref} action={action} className="space-y-3" noValidate>
+      <FormMessage state={state} />
+      <label htmlFor="school-code" className="block text-sm font-medium">كود المدرسة (من صاحب المدرسة)</label>
+      <div className="flex flex-wrap gap-3">
+        <input
+          id="school-code"
+          name="code"
+          dir="ltr"
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={14}
+          placeholder="T-XXXXXXXXX"
+          defaultValue={state?.values?.code}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "school-code-err" : undefined}
+          className="field w-60 text-center font-semibold uppercase tracking-widest"
+        />
+        <SubmitButton pendingText="جارٍ الانضمام…">انضم إلى المدرسة</SubmitButton>
+      </div>
+      {error ? <p id="school-code-err" className="text-sm text-pen">{error}</p> : null}
+    </form>
+  );
+}
+
+export function CreateClassForm({ academyId }: { academyId?: string }) {
   const [state, action] = useActionState(createClass, null as FormState);
-  const ref = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state?.success) ref.current?.reset();
-  }, [state]);
+  const ref = useResetOnSuccess(state);
   return (
     <form ref={ref} action={action} className="space-y-4" noValidate>
+      {academyId ? <input type="hidden" name="academyId" value={academyId} /> : null}
       <FormMessage state={state} />
       <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
         <Field label="اسم القسم" name="name" required state={state} placeholder="مثال: رياضيات 3 ثانوي" />
@@ -46,5 +84,107 @@ export function CreateClassForm() {
       </div>
       <SubmitButton pendingText="جارٍ الإنشاء…">أضف القسم</SubmitButton>
     </form>
+  );
+}
+
+export function NewLessonForm({ classId }: { classId: string }) {
+  const [state, action] = useActionState(createLesson, null as FormState);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3" noValidate>
+      <input type="hidden" name="classId" value={classId} />
+      <div className="min-w-56 flex-1">
+        <Field label="عنوان درس جديد" name="title" required state={state} placeholder="مثال: الدوال الأسية" />
+      </div>
+      <SubmitButton pendingText="جارٍ الإنشاء…">أنشئ الدرس</SubmitButton>
+      <div className="w-full"><FormMessage state={state} /></div>
+    </form>
+  );
+}
+
+type Lesson = { id: string; title: string; body: string; video_url: string | null; is_published: boolean };
+
+export function LessonEditor({ lesson }: { lesson: Lesson }) {
+  const [state, action] = useActionState(updateLesson, null as FormState);
+  const v = state?.values;
+  return (
+    <form action={action} className="space-y-5" noValidate>
+      <input type="hidden" name="lessonId" value={lesson.id} />
+      <FormMessage state={state} />
+      <Field label="العنوان" name="title" required state={state} defaultValue={v?.title ?? lesson.title} />
+      <div className="space-y-1.5">
+        <label htmlFor="f-body" className="block text-sm font-medium">نص الدرس</label>
+        <textarea
+          id="f-body"
+          name="body"
+          rows={12}
+          className="field leading-8"
+          defaultValue={v?.body ?? lesson.body}
+          placeholder="اكتب الشرح هنا. اترك سطرًا فارغًا بين الفقرات."
+        />
+        {state?.fields?.body ? <p className="text-sm text-pen">{state.fields.body}</p> : null}
+      </div>
+      <Field
+        label="رابط فيديو (اختياري)"
+        name="videoUrl"
+        type="url"
+        dir="ltr"
+        state={state}
+        defaultValue={v?.videoUrl ?? lesson.video_url ?? ""}
+        placeholder="https://youtu.be/..."
+        hint="YouTube (يُعرض داخل الدرس)، أو Google Drive، أو Vimeo"
+      />
+      <label className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 p-4">
+        <input type="checkbox" name="publish" defaultChecked={lesson.is_published} className="h-5 w-5 accent-[var(--board)]" />
+        <span>
+          <span className="block font-medium">منشور للطلاب</span>
+          <span className="block text-sm text-ink-soft">أزل العلامة لإبقائه مسودة لا يراها الطلاب.</span>
+        </span>
+      </label>
+      <SubmitButton pendingText="جارٍ الحفظ…">احفظ الدرس</SubmitButton>
+    </form>
+  );
+}
+
+export function FileUploader({ lessonId, classId }: { lessonId: string; classId: string }) {
+  const [status, setStatus] = useState<FormState>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+
+  async function onChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const problem = checkFile(file);
+    if (problem) {
+      setStatus({ error: problem });
+      e.target.value = "";
+      return;
+    }
+    setBusy(true);
+    setStatus(null);
+    const path = storageKey(classId, lessonId, file.name, crypto.randomUUID());
+    const { error } = await createClient()
+      .storage.from("lesson-files")
+      .upload(path, file, { contentType: file.type, upsert: false });
+    if (error) {
+      setBusy(false);
+      setStatus({ error: "تعذّر رفع الملف. تحقق من الإنترنت وأعد المحاولة." });
+      return;
+    }
+    const result = await recordLessonFile({ lessonId, path, fileName: file.name });
+    setBusy(false);
+    setStatus(result);
+    if (input.current) input.current.value = "";
+  }
+
+  return (
+    <div className="space-y-3">
+      <FormMessage state={status} />
+      <label className={`btn btn-quiet cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`}>
+        <FileUp aria-hidden className="h-4 w-4" />
+        {busy ? "جارٍ الرفع…" : "أضف ملفًا"}
+        <input ref={input} type="file" accept={ACCEPT_ATTR} className="sr-only" onChange={onChange} disabled={busy} />
+      </label>
+      <p className="text-sm text-ink-soft">PDF، صور، Word، PowerPoint، حتى 10 ميغابايت للملف.</p>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { JoinForm } from "./join-form";
@@ -47,13 +48,15 @@ export default async function StudentHome() {
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2">
           {rows.map(({ classes: c }) => (
-            <li key={c!.id} className="glass rounded-3xl p-5">
+            <li key={c!.id}>
+              <Link href={`/student/classes/${c!.id}`} className="glass block rounded-3xl p-5 transition-colors hover:bg-white/10">
               <h2 className="text-lg font-semibold">{c!.name}</h2>
               <p className="text-sm text-ink-soft">
                 {c!.academies?.name}
                 {c!.teacher?.full_name ? ` · ${c!.teacher.full_name}` : ""}
               </p>
               <p className="mt-3 text-sm">{dzd.format(c!.monthly_price_dzd)} دج شهريًا</p>
+              </Link>
             </li>
           ))}
         </ul>

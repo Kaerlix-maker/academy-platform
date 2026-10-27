@@ -1,12 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
-import { academySchema, classSchema, fieldErrors } from "@/lib/validation";
+import { ALLOWED_FILE_TYPES, MAX_FILE_BYTES } from "@/lib/media";
+import { academySchema, classSchema, fieldErrors, lessonSchema, schoolCodeSchema } from "@/lib/validation";
 import type { FormState } from "@/components/form";
+
+// Every action re-checks the session; the database (RLS) has the final say
+// on whether this teacher may touch this academy, class or lesson.
+
+const uuid = z.uuid();
+const id = (v: FormDataEntryValue | null) => uuid.safeParse(v).data ?? null;
+
+// ------------------------------------------------------------ academy & school
 
 export async function createAcademy(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireTeacher();
@@ -28,6 +38,46 @@ export async function createAcademy(_: FormState, formData: FormData): Promise<F
   return { success: "أُنشئت أكاديميتك." };
 }
 
+export async function joinSchool(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const raw = String(formData.get("code") ?? "");
+  const parsed = schoolCodeSchema.safeParse(raw);
+  if (!parsed.success) return { fields: { code: parsed.error.issues[0].message }, values: { code: raw } };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("join_academy_as_teacher", { p_code: parsed.data });
+  if (error) return { error: toArabicError(error), values: { code: raw } };
+  if (!data) return { error: "لا توجد مدرسة بهذا الكود. اطلبه من صاحب المدرسة.", values: { code: raw } };
+  revalidatePath("/teacher");
+  return { success: "انضممت إلى المدرسة. تستطيع الآن إنشاء أقسامك فيها." };
+}
+
+export async function regenerateInviteCode() {
+  await requireTeacher();
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("regenerate_teacher_invite_code");
+  if (error) console.error("regenerateInviteCode", error.message);
+  revalidatePath("/teacher");
+}
+
+export async function setStaffStatus(formData: FormData) {
+  await requireTeacher();
+  const teacherId = id(formData.get("teacherId"));
+  const academyId = id(formData.get("academyId"));
+  const status = formData.get("status") === "active" ? "active" : "removed";
+  if (!teacherId || !academyId) return;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("academy_teachers")
+    .update({ status })
+    .eq("academy_id", academyId)
+    .eq("teacher_id", teacherId);
+  if (error) console.error("setStaffStatus", error.message);
+  revalidatePath("/teacher");
+}
+
+// ------------------------------------------------------------ classes
+
 export async function createClass(_: FormState, formData: FormData): Promise<FormState> {
   const user = await requireTeacher();
   const raw = {
@@ -39,12 +89,16 @@ export async function createClass(_: FormState, formData: FormData): Promise<For
   if (!parsed.success) return { fields: fieldErrors(parsed.error), values: raw };
 
   const supabase = await createClient();
-  // RLS guarantees the academy belongs to this teacher.
-  const { data: academy } = await supabase.from("academies").select("id").eq("owner_id", user.id).maybeSingle();
-  if (!academy) return { error: "أنشئ أكاديميتك أولًا.", values: raw };
+  let academyId = id(formData.get("academyId"));
+  if (!academyId) {
+    const { data } = await supabase.from("academies").select("id").eq("owner_id", user.id).maybeSingle();
+    academyId = data?.id ?? null;
+  }
+  if (!academyId) return { error: "أنشئ أكاديميتك أولًا.", values: raw };
 
   const { error } = await supabase.from("classes").insert({
-    academy_id: academy.id,
+    academy_id: academyId,
+    teacher_id: user.id,
     name: parsed.data.name,
     description: parsed.data.description || null,
     monthly_price_dzd: parsed.data.monthlyPrice,
@@ -59,10 +113,188 @@ export async function createClass(_: FormState, formData: FormData): Promise<For
 
 export async function regenerateCode(formData: FormData) {
   await requireTeacher();
-  const classId = z.uuid().safeParse(formData.get("classId"));
-  if (!classId.success) return;
+  const classId = id(formData.get("classId"));
+  if (!classId) return;
   const supabase = await createClient();
-  const { error } = await supabase.rpc("regenerate_join_code", { p_class: classId.data });
+  const { error } = await supabase.rpc("regenerate_join_code", { p_class: classId });
   if (error) console.error("regenerateCode", error.message);
   revalidatePath("/teacher");
+  revalidatePath(`/teacher/classes/${classId}`);
+}
+
+export async function assignClassTeacher(formData: FormData) {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const teacherId = id(formData.get("teacherId"));
+  if (!classId || !teacherId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("classes").update({ teacher_id: teacherId }).eq("id", classId);
+  if (error) console.error("assignClassTeacher", error.message);
+  revalidatePath("/teacher");
+}
+
+export async function removeStudent(formData: FormData) {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const studentId = id(formData.get("studentId"));
+  if (!classId || !studentId) return;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("class_members")
+    .update({ status: "removed" })
+    .eq("class_id", classId)
+    .eq("student_id", studentId);
+  if (error) console.error("removeStudent", error.message);
+  revalidatePath(`/teacher/classes/${classId}`);
+}
+
+// ------------------------------------------------------------ lessons
+
+function readLesson(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? ""),
+    body: String(formData.get("body") ?? ""),
+    videoUrl: String(formData.get("videoUrl") ?? ""),
+    publish: formData.get("publish") === "on",
+  };
+}
+
+export async function createLesson(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const raw = readLesson(formData);
+  const values = { title: raw.title, body: raw.body, videoUrl: raw.videoUrl };
+  if (!classId) return { error: "القسم غير موجود.", values };
+  const parsed = lessonSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+
+  const supabase = await createClient();
+  const { data: last } = await supabase
+    .from("lessons")
+    .select("position")
+    .eq("class_id", classId)
+    .order("position", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const { data, error } = await supabase
+    .from("lessons")
+    .insert({
+      class_id: classId,
+      title: parsed.data.title,
+      body: parsed.data.body,
+      video_url: parsed.data.videoUrl || null,
+      is_published: parsed.data.publish,
+      position: (last?.position ?? 0) + 1,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    console.error("createLesson", error.code, error.message);
+    return { error: toArabicError(error), values };
+  }
+  redirect(`/teacher/lessons/${data.id}`);
+}
+
+export async function updateLesson(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const lessonId = id(formData.get("lessonId"));
+  const raw = readLesson(formData);
+  const values = { title: raw.title, body: raw.body, videoUrl: raw.videoUrl };
+  if (!lessonId) return { error: "الدرس غير موجود.", values };
+  const parsed = lessonSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("lessons")
+    .update({
+      title: parsed.data.title,
+      body: parsed.data.body,
+      video_url: parsed.data.videoUrl || null,
+      is_published: parsed.data.publish,
+    })
+    .eq("id", lessonId)
+    .select("id, class_id")
+    .maybeSingle();
+  if (error) return { error: toArabicError(error), values };
+  if (!data) return { error: "ليست لديك صلاحية على هذا الدرس.", values };
+  revalidatePath(`/teacher/lessons/${lessonId}`);
+  revalidatePath(`/teacher/classes/${data.class_id}`);
+  return { success: parsed.data.publish ? "حُفظ الدرس، وهو منشور للطلاب." : "حُفظ الدرس كمسودة. الطلاب لا يرونه بعد.", values };
+}
+
+export async function deleteLesson(formData: FormData) {
+  await requireTeacher();
+  const lessonId = id(formData.get("lessonId"));
+  if (!lessonId) return;
+  const supabase = await createClient();
+  const { data: lesson } = await supabase.from("lessons").select("class_id").eq("id", lessonId).maybeSingle();
+  if (!lesson) return;
+  const { data: files } = await supabase.from("lesson_files").select("storage_path").eq("lesson_id", lessonId);
+  if (files?.length) await supabase.storage.from("lesson-files").remove(files.map((f) => f.storage_path));
+  const { error } = await supabase.from("lessons").delete().eq("id", lessonId);
+  if (error) {
+    console.error("deleteLesson", error.message);
+    return;
+  }
+  redirect(`/teacher/classes/${lesson.class_id}`);
+}
+
+// ------------------------------------------------------------ lesson files
+
+// Called after the browser uploaded the file straight to Storage. We read the
+// real size and type back from Storage instead of trusting the browser.
+export async function recordLessonFile(input: { lessonId: string; path: string; fileName: string }): Promise<FormState> {
+  await requireTeacher();
+  const lessonId = id(input.lessonId);
+  if (!lessonId) return { error: "الدرس غير موجود." };
+  const supabase = await createClient();
+  const { data: lesson } = await supabase.from("lessons").select("id, class_id").eq("id", lessonId).maybeSingle();
+  if (!lesson || !input.path.startsWith(`${lesson.class_id}/${lesson.id}/`)) return { error: "ليست لديك صلاحية على هذا الدرس." };
+
+  const bucket = supabase.storage.from("lesson-files");
+  const { data: info, error: infoError } = await bucket.info(input.path);
+  if (infoError || !info) {
+    console.error("recordLessonFile info", infoError?.message);
+    return { error: "لم يكتمل رفع الملف. أعد المحاولة." };
+  }
+  const size = Number(info.size ?? info.metadata?.size ?? 0);
+  const type = String(info.contentType ?? info.metadata?.mimetype ?? "");
+  if (!ALLOWED_FILE_TYPES[type] || size <= 0 || size > MAX_FILE_BYTES) {
+    await bucket.remove([input.path]);
+    return { error: "الملف مرفوض: النوع أو الحجم غير مسموح." };
+  }
+
+  const name = input.fileName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 255) || "ملف";
+  const { error } = await supabase.from("lesson_files").insert({
+    lesson_id: lesson.id,
+    class_id: lesson.class_id,
+    storage_path: input.path,
+    file_name: name,
+    mime_type: type,
+    size_bytes: size,
+  });
+  if (error) {
+    await bucket.remove([input.path]);
+    console.error("recordLessonFile insert", error.message);
+    return { error: toArabicError(error) };
+  }
+  revalidatePath(`/teacher/lessons/${lesson.id}`);
+  return { success: `أُضيف الملف "${name}".` };
+}
+
+export async function deleteLessonFile(formData: FormData) {
+  await requireTeacher();
+  const fileId = id(formData.get("fileId"));
+  if (!fileId) return;
+  const supabase = await createClient();
+  const { data: file } = await supabase.from("lesson_files").select("storage_path, lesson_id").eq("id", fileId).maybeSingle();
+  if (!file) return;
+  const { error } = await supabase.from("lesson_files").delete().eq("id", fileId);
+  if (error) {
+    console.error("deleteLessonFile", error.message);
+    return;
+  }
+  await supabase.storage.from("lesson-files").remove([file.storage_path]);
+  revalidatePath(`/teacher/lessons/${file.lesson_id}`);
 }

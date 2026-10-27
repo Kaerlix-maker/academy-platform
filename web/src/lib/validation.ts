@@ -64,3 +64,25 @@ export function fieldErrors(error: z.ZodError): FieldErrors {
   }
   return out;
 }
+
+// Teacher invite codes: "T" + 9 characters from the same unambiguous alphabet.
+export const schoolCodeSchema = z
+  .string()
+  .transform((s) => s.toUpperCase().replace(/[\s-]/g, ""))
+  .pipe(z.string().regex(/^T[A-HJ-NP-Z2-9]{9}$/, "كود المدرسة يبدأ بالحرف T ويتكون من 10 رموز"));
+
+export const lessonSchema = z.object({
+  title: trimmed(2, 200, "عنوان الدرس حرفان على الأقل", "عنوان الدرس طويل جدًا"),
+  body: z.string().max(100000, "نص الدرس طويل جدًا").optional().default(""),
+  videoUrl: z
+    .string()
+    .trim()
+    .max(500, "الرابط طويل جدًا")
+    .optional()
+    .default("")
+    .refine(
+      (v) => v === "" || /^https:\/\/((www|m)\.)?(youtube\.com|youtu\.be|drive\.google\.com|vimeo\.com)\//.test(v),
+      "ضع رابطًا من YouTube أو Google Drive أو Vimeo يبدأ بـ https://",
+    ),
+  publish: z.boolean().default(false),
+});

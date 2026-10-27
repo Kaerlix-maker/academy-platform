@@ -16,6 +16,13 @@ const RULES: Array<[RegExp, string]> = [
   // Our database functions
   [/too many attempts/i, "محاولات خاطئة كثيرة. أعد المحاولة بعد ساعة"],
   [/you were removed from this class/i, "أخرجك الأستاذ من هذا القسم، فلا يمكنك العودة بالكود"],
+  [/only teachers can join a school/i, "حسابات الطلاب لا تنضم إلى المدارس كأساتذة"],
+  [/you already own this academy/i, "هذه أكاديميتك أنت، لا تحتاج إلى الانضمام إليها"],
+  [/you were removed from this school/i, "أخرجك صاحب المدرسة، فلا يمكنك العودة بالكود"],
+  [/teacher is not part of this academy/i, "هذا الأستاذ ليس من أساتذة المدرسة"],
+  [/only the academy owner can reassign/i, "صاحب المدرسة فقط يستطيع تغيير أستاذ القسم"],
+  [/lesson does not belong|invalid storage path/i, "الملف لا يخص هذا الدرس"],
+  [/lesson_files_mime_check/i, "نوع الملف غير مسموح"],
   [/only students can join/i, "حسابات الأساتذة لا تنضم إلى الأقسام"],
   [/monthly price must be at least/i, "السعر أقل من الحد الأدنى المسموح"],
   [/monthly price must be at most/i, "السعر أعلى من الحد الأقصى المسموح"],

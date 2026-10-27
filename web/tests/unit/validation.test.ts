@@ -95,3 +95,22 @@ describe("toArabicError", () => {
     expect(toArabicError(null)).toBe(GENERIC_ERROR);
   });
 });
+
+import { lessonSchema, schoolCodeSchema } from "@/lib/validation";
+
+describe("schoolCodeSchema", () => {
+  it("normalises and requires the T prefix", () => {
+    expect(schoolCodeSchema.parse(" tabc-defgh2 ")).toBe("TABCDEFGH2");
+    expect(schoolCodeSchema.safeParse("ABCDEFGH").success).toBe(false); // a class code
+  });
+});
+
+describe("lessonSchema", () => {
+  it("accepts a lesson without video", () => {
+    expect(lessonSchema.parse({ title: "الدوال", body: "نص" }).videoUrl).toBe("");
+  });
+  it("rejects unsafe video links", () => {
+    expect(lessonSchema.safeParse({ title: "الدوال", videoUrl: "javascript:alert(1)" }).success).toBe(false);
+    expect(lessonSchema.safeParse({ title: "الدوال", videoUrl: "https://youtu.be/abcdefgh" }).success).toBe(true);
+  });
+});
