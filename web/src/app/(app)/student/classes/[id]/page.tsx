@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, FileText, Lock, PlayCircle } from "lucide-react";
+import { formatAlgiers } from "@/lib/time";
 import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "دروس القسم" };
 
 export default async function StudentClassPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireStudent();
+  const user = await requireStudent();
   const { id } = await params;
   const supabase = await createClient();
 
@@ -33,6 +34,16 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           .order("position")
       : { data: [], error: null };
   if (error) console.error("student class", error.message);
+
+  const { data: assignments } =
+    access === "open"
+      ? await supabase
+          .from("assignments")
+          .select("id, title, due_at, max_score, submissions(student_id, score, graded_at, content, submission_files(count))")
+          .eq("class_id", id)
+          .order("created_at", { ascending: false })
+      : { data: [] };
+  const now = new Date();
 
   return (
     <>
@@ -81,6 +92,38 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           })}
         </ol>
       )}
+
+      {access === "open" && (assignments ?? []).length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg">الواجبات</h2>
+          <ul className="space-y-3">
+            {(assignments ?? []).map((a) => {
+              type S = { student_id: string; score: number | null; graded_at: string | null; content: string; submission_files: { count: number }[] };
+              const mine = ((a.submissions as unknown as S[]) ?? []).find((x) => x.student_id === user.id);
+              const done = mine && (mine.content.trim() || (mine.submission_files?.[0]?.count ?? 0) > 0);
+              const late = !done && a.due_at && new Date(a.due_at) < now;
+              const status = mine?.graded_at
+                ? { text: `${Number(mine.score)} / ${Number(a.max_score)}`, cls: "text-board-strong" }
+                : done
+                  ? { text: "سُلِّم", cls: "text-ink" }
+                  : late
+                    ? { text: "فات الأجل", cls: "text-pen" }
+                    : { text: "للإنجاز", cls: "text-marker" };
+              return (
+                <li key={a.id}>
+                  <Link href={`/student/assignments/${a.id}`} className="glass flex items-center justify-between gap-3 rounded-2xl p-4 transition-colors hover:bg-white/10">
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{a.title}</span>
+                      <span className="block text-xs text-ink-soft">{a.due_at ? `آخر أجل: ${formatAlgiers(a.due_at)}` : "بلا موعد نهائي"}</span>
+                    </span>
+                    <span className={`chip shrink-0 ${status.cls}`}>{status.text}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }

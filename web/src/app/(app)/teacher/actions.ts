@@ -7,7 +7,8 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
 import { ALLOWED_FILE_TYPES, MAX_FILE_BYTES } from "@/lib/media";
-import { academySchema, classSchema, fieldErrors, lessonSchema, schoolCodeSchema } from "@/lib/validation";
+import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, schoolCodeSchema } from "@/lib/validation";
+import { algiersLocalToIso } from "@/lib/time";
 import type { FormState } from "@/components/form";
 
 // Every action re-checks the session; the database (RLS) has the final say
@@ -297,4 +298,100 @@ export async function deleteLessonFile(formData: FormData) {
   }
   await supabase.storage.from("lesson-files").remove([file.storage_path]);
   revalidatePath(`/teacher/lessons/${file.lesson_id}`);
+}
+
+// ------------------------------------------------------------ assignments
+
+function readAssignment(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? ""),
+    instructions: String(formData.get("instructions") ?? ""),
+    dueAt: String(formData.get("dueAt") ?? ""),
+    maxScore: String(formData.get("maxScore") ?? "20"),
+    publish: formData.get("publish") === "on",
+  };
+}
+
+export async function createAssignment(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const raw = readAssignment(formData);
+  const values = { title: raw.title, instructions: raw.instructions, dueAt: raw.dueAt, maxScore: raw.maxScore };
+  if (!classId) return { error: "القسم غير موجود.", values };
+  const parsed = assignmentSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+  const due = parsed.data.dueAt ? algiersLocalToIso(parsed.data.dueAt) : null;
+  if (due && new Date(due) < new Date()) return { fields: { dueAt: "الموعد النهائي في الماضي" }, values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assignments")
+    .insert({
+      class_id: classId,
+      title: parsed.data.title,
+      instructions: parsed.data.instructions,
+      due_at: due,
+      max_score: parsed.data.maxScore,
+      is_published: parsed.data.publish,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    console.error("createAssignment", error.code, error.message);
+    return { error: toArabicError(error), values };
+  }
+  redirect(`/teacher/assignments/${data.id}`);
+}
+
+export async function updateAssignment(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const assignmentId = id(formData.get("assignmentId"));
+  const raw = readAssignment(formData);
+  const values = { title: raw.title, instructions: raw.instructions, dueAt: raw.dueAt, maxScore: raw.maxScore };
+  if (!assignmentId) return { error: "الواجب غير موجود.", values };
+  const parsed = assignmentSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("assignments")
+    .update({
+      title: parsed.data.title,
+      instructions: parsed.data.instructions,
+      due_at: parsed.data.dueAt ? algiersLocalToIso(parsed.data.dueAt) : null,
+      max_score: parsed.data.maxScore,
+      is_published: parsed.data.publish,
+    })
+    .eq("id", assignmentId)
+    .select("id, class_id")
+    .maybeSingle();
+  if (error) return { error: toArabicError(error), values };
+  if (!data) return { error: "ليست لديك صلاحية على هذا الواجب.", values };
+  revalidatePath(`/teacher/assignments/${assignmentId}`);
+  revalidatePath(`/teacher/classes/${data.class_id}`);
+  return { success: parsed.data.publish ? "حُفظ الواجب، وهو منشور للطلاب." : "حُفظ الواجب كمسودة.", values };
+}
+
+export async function gradeSubmission(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const submissionId = id(formData.get("submissionId"));
+  const raw = { score: String(formData.get("score") ?? ""), feedback: String(formData.get("feedback") ?? "") };
+  if (!submissionId) return { error: "التسليم غير موجود.", values: raw };
+  const parsed = gradeSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values: raw };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("submissions")
+    .update({ score: parsed.data.score, feedback: parsed.data.feedback || null })
+    .eq("id", submissionId)
+    .select("assignment_id")
+    .maybeSingle();
+  if (error) {
+    const msg = /score exceeds max score/i.test(error.message) ? "العلامة أكبر من العلامة القصوى للواجب." : toArabicError(error);
+    return { error: msg, values: raw };
+  }
+  if (!data) return { error: "ليست لديك صلاحية على هذا التسليم.", values: raw };
+  revalidatePath(`/teacher/assignments/${data.assignment_id}`);
+  return { success: "حُفظت العلامة.", values: raw };
 }

@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
-import { joinCodeSchema } from "@/lib/validation";
+import { answerSchema, joinCodeSchema } from "@/lib/validation";
+import { MAX_FILE_BYTES } from "@/lib/media";
+import { z } from "zod";
+
+const SUBMISSION_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 import type { FormState } from "@/components/form";
 
 export async function joinClass(_: FormState, formData: FormData): Promise<FormState> {
@@ -21,4 +25,109 @@ export async function joinClass(_: FormState, formData: FormData): Promise<FormS
 
   revalidatePath("/student");
   return { success: "انضممت إلى القسم." };
+}
+
+// ------------------------------------------------------------ assignments
+
+const uuid = z.uuid();
+
+// Creates the student's submission row if needed (so photos can be attached
+// before the text is written) and returns where files must be uploaded.
+export async function startSubmission(assignmentId: string): Promise<{ error?: string; submissionId?: string; folder?: string }> {
+  const user = await requireStudent();
+  const aid = uuid.safeParse(assignmentId).data;
+  if (!aid) return { error: "الواجب غير موجود." };
+  const supabase = await createClient();
+  const { data: a } = await supabase.from("assignments").select("id, class_id").eq("id", aid).maybeSingle();
+  if (!a) return { error: "الواجب غير موجود." };
+
+  let { data: sub } = await supabase.from("submissions").select("id").eq("assignment_id", aid).eq("student_id", user.id).maybeSingle();
+  if (!sub) {
+    const { data, error } = await supabase.from("submissions").insert({ assignment_id: aid, content: "" }).select("id").single();
+    if (error) return { error: submissionError(error) };
+    sub = data;
+  }
+  return { submissionId: sub.id, folder: `${a.class_id}/${aid}/${user.id}` };
+}
+
+function submissionError(error: { message?: string }) {
+  const m = error.message ?? "";
+  if (/deadline has passed/i.test(m)) return "انتهى الموعد النهائي لهذا الواجب.";
+  if (/already graded/i.test(m)) return "صُحِّح هذا الواجب، فلا يمكن تعديله.";
+  if (/assignment is not open/i.test(m)) return "هذا الواجب غير منشور.";
+  if (/too many files/i.test(m)) return "الحد الأقصى 10 ملفات للتسليم الواحد.";
+  return toArabicError(error);
+}
+
+export async function saveAnswer(_: FormState, formData: FormData): Promise<FormState> {
+  const user = await requireStudent();
+  const aid = uuid.safeParse(formData.get("assignmentId")).data;
+  const content = String(formData.get("content") ?? "");
+  if (!aid) return { error: "الواجب غير موجود.", values: { content } };
+  const parsed = answerSchema.safeParse(content);
+  if (!parsed.success) return { fields: { content: parsed.error.issues[0].message }, values: { content } };
+
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("submissions")
+    .select("id, submission_files(count)")
+    .eq("assignment_id", aid)
+    .eq("student_id", user.id)
+    .maybeSingle();
+  const files = (existing?.submission_files as unknown as { count: number }[] | undefined)?.[0]?.count ?? 0;
+  if (!content.trim() && files === 0) return { fields: { content: "اكتب إجابتك أو أرفق صورة لحلك." }, values: { content } };
+
+  const { error } = existing
+    ? await supabase.from("submissions").update({ content }).eq("id", existing.id)
+    : await supabase.from("submissions").insert({ assignment_id: aid, content });
+  if (error) return { error: submissionError(error), values: { content } };
+  revalidatePath(`/student/assignments/${aid}`);
+  return { success: "سُلِّمت إجابتك. يمكنك تعديلها حتى الموعد النهائي ما لم يصححها الأستاذ.", values: { content } };
+}
+
+export async function recordSubmissionFile(input: { assignmentId: string; submissionId: string; path: string; fileName: string }): Promise<FormState> {
+  const user = await requireStudent();
+  const sid = uuid.safeParse(input.submissionId).data;
+  const aid = uuid.safeParse(input.assignmentId).data;
+  if (!sid || !aid) return { error: "التسليم غير موجود." };
+  const supabase = await createClient();
+  const { data: a } = await supabase.from("assignments").select("class_id").eq("id", aid).maybeSingle();
+  if (!a || !input.path.startsWith(`${a.class_id}/${aid}/${user.id}/`)) return { error: "مسار الملف غير صحيح." };
+
+  const bucket = supabase.storage.from("submission-files");
+  const { data: info, error: infoError } = await bucket.info(input.path);
+  if (infoError || !info) return { error: "لم يكتمل رفع الملف. أعد المحاولة." };
+  const size = Number(info.size ?? info.metadata?.size ?? 0);
+  const type = String(info.contentType ?? info.metadata?.mimetype ?? "");
+  if (!SUBMISSION_TYPES.includes(type) || size <= 0 || size > MAX_FILE_BYTES) {
+    await bucket.remove([input.path]);
+    return { error: "الملف مرفوض: صورة أو PDF فقط، حتى 10 ميغابايت." };
+  }
+  const name = input.fileName.replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 255) || "صورة";
+  const { error } = await supabase.from("submission_files").insert({
+    submission_id: sid,
+    storage_path: input.path,
+    file_name: name,
+    mime_type: type,
+    size_bytes: size,
+  });
+  if (error) {
+    await bucket.remove([input.path]);
+    return { error: submissionError(error) };
+  }
+  revalidatePath(`/student/assignments/${aid}`);
+  return { success: `أُضيف الملف "${name}".` };
+}
+
+export async function deleteSubmissionFile(formData: FormData) {
+  await requireStudent();
+  const fid = uuid.safeParse(formData.get("fileId")).data;
+  const aid = uuid.safeParse(formData.get("assignmentId")).data;
+  if (!fid || !aid) return;
+  const supabase = await createClient();
+  const { data: f } = await supabase.from("submission_files").select("storage_path").eq("id", fid).maybeSingle();
+  if (!f) return;
+  const { data: deleted } = await supabase.from("submission_files").delete().eq("id", fid).select("id");
+  if (deleted?.length) await supabase.storage.from("submission-files").remove([f.storage_path]);
+  revalidatePath(`/student/assignments/${aid}`);
 }

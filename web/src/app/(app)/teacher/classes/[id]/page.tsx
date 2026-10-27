@@ -6,7 +6,8 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ConfirmButton } from "@/components/confirm-button";
 import { removeStudent } from "../../actions";
-import { NewLessonForm } from "../../forms";
+import { NewAssignmentForm, NewLessonForm } from "../../forms";
+import { formatAlgiers } from "@/lib/time";
 
 export const metadata: Metadata = { title: "إدارة القسم" };
 
@@ -22,7 +23,12 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
   const { data: access } = await supabase.rpc("my_class_access", { p_class: id });
   if (access !== "teacher") notFound();
 
-  const [{ data: cls }, { data: lessons, error: lessonsError }, { data: members, error: membersError }] = await Promise.all([
+  const [
+    { data: cls },
+    { data: lessons, error: lessonsError },
+    { data: members, error: membersError },
+    { data: assignments, error: assignmentsError },
+  ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
       .from("lessons")
@@ -35,9 +41,15 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       .eq("class_id", id)
       .eq("status", "active")
       .order("joined_at"),
+    supabase
+      .from("assignments")
+      .select("id, title, due_at, is_published, submissions(graded_at)")
+      .eq("class_id", id)
+      .order("created_at", { ascending: false }),
   ]);
   if (!cls) notFound();
-  if (lessonsError || membersError) console.error("class page", lessonsError?.message, membersError?.message);
+  if (lessonsError || membersError || assignmentsError)
+    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message);
   const roster = (members ?? []) as unknown as Member[];
 
   return (
@@ -54,7 +66,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
         <div className="ticket px-4 py-2 text-xl font-bold">{cls.join_code.slice(0, 4)}-{cls.join_code.slice(4)}</div>
       </section>
 
-      {lessonsError || membersError ? (
+      {lessonsError || membersError || assignmentsError ? (
         <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل بعض البيانات. حدّث الصفحة.</p>
       ) : null}
 
@@ -93,6 +105,41 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           <div className="border-t border-white/10 pt-5">
             <NewLessonForm classId={cls.id} />
           </div>
+        </section>
+
+        <section className="glass space-y-5 rounded-3xl p-6 xl:col-span-2 xl:row-start-2">
+          <h2 className="text-lg font-semibold">الواجبات</h2>
+          {(assignments ?? []).length === 0 ? (
+            <p className="text-ink-soft">لا واجبات بعد.</p>
+          ) : (
+            <ul className="grid gap-2 md:grid-cols-2">
+              {(assignments ?? []).map((a) => {
+                const subs = (a.submissions as unknown as { graded_at: string | null }[]) ?? [];
+                const toGrade = subs.filter((x) => !x.graded_at).length;
+                return (
+                  <li key={a.id}>
+                    <Link
+                      href={`/teacher/assignments/${a.id}`}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-4 transition-colors hover:bg-white/5"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{a.title}</span>
+                        <span className="block text-xs text-ink-soft">{a.due_at ? `آخر أجل: ${formatAlgiers(a.due_at)}` : "بلا موعد نهائي"}</span>
+                      </span>
+                      <span className="flex shrink-0 gap-2">
+                        {toGrade > 0 ? <span className="chip text-marker">للتصحيح {toGrade}</span> : null}
+                        <span className={`chip ${a.is_published ? "text-board-strong" : "text-ink-soft"}`}>{a.is_published ? "منشور" : "مسودة"}</span>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <details className="border-t border-white/10 pt-5">
+            <summary className="cursor-pointer font-medium">واجب جديد</summary>
+            <div className="mt-4"><NewAssignmentForm classId={cls.id} /></div>
+          </details>
         </section>
 
         <section className="glass space-y-4 rounded-3xl p-6">

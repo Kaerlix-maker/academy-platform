@@ -2,7 +2,17 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
-import { createAcademy, createClass, createLesson, joinSchool, recordLessonFile, updateLesson } from "./actions";
+import {
+  createAcademy,
+  createAssignment,
+  createClass,
+  createLesson,
+  gradeSubmission,
+  joinSchool,
+  recordLessonFile,
+  updateAssignment,
+  updateLesson,
+} from "./actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 import { createClient } from "@/lib/supabase/client";
 import { ACCEPT_ATTR, checkFile, storageKey } from "@/lib/media";
@@ -186,5 +196,128 @@ export function FileUploader({ lessonId, classId }: { lessonId: string; classId:
       </label>
       <p className="text-sm text-ink-soft">PDF، صور، Word، PowerPoint، حتى 10 ميغابايت للملف.</p>
     </div>
+  );
+}
+
+type AssignmentInput = {
+  id?: string;
+  title: string;
+  instructions: string;
+  dueLocal: string;
+  max_score: number;
+  is_published: boolean;
+};
+
+function AssignmentFields({ state, a }: { state: FormState; a?: AssignmentInput }) {
+  const v = state?.values;
+  return (
+    <>
+      <Field label="عنوان الواجب" name="title" required state={state} defaultValue={v?.title ?? a?.title ?? ""} placeholder="مثال: تمارين الصفحة 45" />
+      <div className="space-y-1.5">
+        <label htmlFor="f-instructions" className="block text-sm font-medium">التعليمات (اختياري)</label>
+        <textarea
+          id="f-instructions"
+          name="instructions"
+          rows={4}
+          className="field leading-8"
+          defaultValue={v?.instructions ?? a?.instructions ?? ""}
+          placeholder="ماذا يجب أن يحل الطالب؟"
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="الموعد النهائي (اختياري)"
+          name="dueAt"
+          type="datetime-local"
+          dir="ltr"
+          state={state}
+          defaultValue={v?.dueAt ?? a?.dueLocal ?? ""}
+          hint="بتوقيت الجزائر"
+        />
+        <Field
+          label="العلامة القصوى"
+          name="maxScore"
+          type="number"
+          inputMode="decimal"
+          min={1}
+          max={1000}
+          step="0.5"
+          dir="ltr"
+          state={state}
+          defaultValue={v?.maxScore ?? String(a?.max_score ?? 20)}
+        />
+      </div>
+      <label className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 p-4">
+        <input type="checkbox" name="publish" defaultChecked={a?.is_published ?? false} className="h-5 w-5 accent-[var(--board)]" />
+        <span>
+          <span className="block font-medium">منشور للطلاب</span>
+          <span className="block text-sm text-ink-soft">أزل العلامة لإبقائه مسودة لا يراها الطلاب.</span>
+        </span>
+      </label>
+    </>
+  );
+}
+
+export function NewAssignmentForm({ classId }: { classId: string }) {
+  const [state, action] = useActionState(createAssignment, null as FormState);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <input type="hidden" name="classId" value={classId} />
+      <FormMessage state={state} />
+      <AssignmentFields state={state} />
+      <SubmitButton pendingText="جارٍ الإنشاء…">أنشئ الواجب</SubmitButton>
+    </form>
+  );
+}
+
+export function AssignmentEditor({ assignment }: { assignment: AssignmentInput & { id: string } }) {
+  const [state, action] = useActionState(updateAssignment, null as FormState);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <input type="hidden" name="assignmentId" value={assignment.id} />
+      <FormMessage state={state} />
+      <AssignmentFields state={state} a={assignment} />
+      <SubmitButton pendingText="جارٍ الحفظ…">احفظ الواجب</SubmitButton>
+    </form>
+  );
+}
+
+export function GradeForm({ submissionId, maxScore, score, feedback }: {
+  submissionId: string;
+  maxScore: number;
+  score: number | null;
+  feedback: string | null;
+}) {
+  const [state, action] = useActionState(gradeSubmission, null as FormState);
+  const sid = submissionId.slice(0, 8);
+  return (
+    <form action={action} className="space-y-3" noValidate>
+      <input type="hidden" name="submissionId" value={submissionId} />
+      <FormMessage state={state} />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="w-36 space-y-1.5">
+          <label htmlFor={`score-${sid}`} className="block text-sm font-medium">العلامة / {maxScore}</label>
+          <input
+            id={`score-${sid}`}
+            name="score"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={maxScore}
+            step="0.25"
+            dir="ltr"
+            className="field"
+            defaultValue={state?.values?.score ?? (score ?? "")}
+            aria-invalid={state?.fields?.score ? true : undefined}
+          />
+        </div>
+        <div className="min-w-48 flex-1 space-y-1.5">
+          <label htmlFor={`fb-${sid}`} className="block text-sm font-medium">ملاحظة للطالب (اختياري)</label>
+          <input id={`fb-${sid}`} name="feedback" className="field" defaultValue={state?.values?.feedback ?? (feedback ?? "")} />
+        </div>
+        <SubmitButton pendingText="جارٍ الحفظ…">{score === null ? "صحّح" : "عدّل العلامة"}</SubmitButton>
+      </div>
+      {state?.fields?.score ? <p className="text-sm text-pen">{state.fields.score}</p> : null}
+    </form>
   );
 }

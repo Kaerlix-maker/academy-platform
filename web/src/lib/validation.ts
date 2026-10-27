@@ -86,3 +86,25 @@ export const lessonSchema = z.object({
     ),
   publish: z.boolean().default(false),
 });
+
+export const assignmentSchema = z.object({
+  title: trimmed(2, 200, "عنوان الواجب حرفان على الأقل", "عنوان الواجب طويل جدًا"),
+  instructions: z.string().max(20000, "التعليمات طويلة جدًا").optional().default(""),
+  dueAt: z
+    .string()
+    .optional()
+    .default("")
+    .refine((v) => v === "" || /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v), "اختر تاريخًا وساعة صحيحين"),
+  maxScore: z.coerce
+    .number("أدخل العلامة القصوى بالأرقام")
+    .positive("العلامة القصوى يجب أن تكون أكبر من 0")
+    .max(1000, "العلامة القصوى كبيرة جدًا"),
+  publish: z.boolean().default(false),
+});
+
+export const gradeSchema = z.object({
+  score: z.coerce.number("أدخل العلامة بالأرقام").min(0, "العلامة لا تكون سالبة").max(1000, "العلامة كبيرة جدًا"),
+  feedback: z.string().trim().max(10000, "الملاحظة طويلة جدًا").optional().default(""),
+});
+
+export const answerSchema = z.string().max(50000, "الإجابة طويلة جدًا");
