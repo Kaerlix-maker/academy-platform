@@ -26,7 +26,8 @@ export async function reviewPayment(_: FormState, formData: FormData): Promise<F
     const m = error.message;
     return { error: /already reviewed/i.test(m) ? "رُوجعت هذه الدفعة من قبل." : toArabicError(error), values: { reason } };
   }
-  revalidatePath("/admin");
+  // No revalidate here on purpose: the card stays in place showing the result,
+  // so the admin sees what happened. The list refreshes on the next visit.
   return { success: approve ? "أُكِّدت الدفعة." : "رُفضت الدفعة، وسيرى الطالب السبب." };
 }
 

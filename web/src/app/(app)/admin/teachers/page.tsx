@@ -48,7 +48,7 @@ export default async function AdminTeachers() {
                     <div><dt className="text-ink-soft">الرصيد</dt><dd className="font-display text-xl text-board-strong">{dzd.format(r.balance_dzd)} دج</dd></div>
                   </dl>
                 </div>
-                {r.balance_dzd > 0 ? <PayoutForm teacherId={r.teacher_id} balance={Number(r.balance_dzd)} /> : null}
+                <PayoutForm teacherId={r.teacher_id} balance={Number(r.balance_dzd)} />
               </li>
             ))}
           </ul>

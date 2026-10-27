@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <header className="flex items-center justify-between gap-3">
           <Brand />
           <p className="truncate text-sm text-ink-soft">
-            {user.fullName} · {user.accountType === "teacher" ? "أستاذ" : "طالب"}
+            {user.fullName} · {user.isAdmin ? "مدير" : user.accountType === "teacher" ? "أستاذ" : "طالب"}
           </p>
         </header>
         {children}

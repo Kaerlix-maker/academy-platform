@@ -38,6 +38,10 @@ export function ReviewForm({ paymentId }: { paymentId: string }) {
 export function PayoutForm({ teacherId, balance }: { teacherId: string; balance: number }) {
   const [state, action] = useActionState(recordPayout, null as FormState);
   const prefix = `p${teacherId.slice(0, 8)}`;
+  // Stays mounted after a payout empties the balance, so the result stays visible.
+  if (balance <= 0) {
+    return state?.success ? <FormMessage state={state} /> : <p className="text-sm text-ink-soft">لا رصيد مستحق حاليًا.</p>;
+  }
   return (
     <form action={action} className="space-y-3" noValidate>
       <input type="hidden" name="teacherId" value={teacherId} />
