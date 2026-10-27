@@ -29,8 +29,8 @@ select tests.throws(format('insert into public.submissions (assignment_id, conte
   'cannot submit to a class you are not in', '42501');
 select tests.throws(format('insert into public.submissions (assignment_id, content) values (%L, ''x'')', tests.id('as_closed')),
   'cannot submit after the deadline', 'P0001');
-select tests.throws(format('insert into public.submissions (assignment_id, content) values (%L, ''   '')', tests.id('as_a_pub')),
-  'empty answer is rejected', '23514');
+select tests.throws(format('update public.submissions set content = repeat(''x'', 50001) where assignment_id = %L', tests.id('as_a_pub')),
+  'answers over 50 000 characters are rejected', '23514');
 select tests.lives(format('update public.submissions set content = ''إجابة معدلة'' where assignment_id = %L', tests.id('as_a_pub')),
   'S1 can edit answer before grading');
 select tests.throws(format('update public.submissions set score = 20 where assignment_id = %L', tests.id('as_a_pub')),

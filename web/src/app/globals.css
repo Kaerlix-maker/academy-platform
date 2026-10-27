@@ -1,10 +1,6 @@
 @import "tailwindcss";
-@import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
-@import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
-@import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
-@import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
-@import "@fontsource/ibm-plex-sans-arabic/latin-500.css";
-@import "@fontsource/ibm-plex-sans-arabic/latin-700.css";
+@import "@fontsource-variable/alexandria";
+@import "@fontsource-variable/reem-kufi";
 
 /*
   Visual identity: dark liquid glass.
@@ -36,10 +32,20 @@
   --color-board-strong: var(--board-strong);
   --color-marker: var(--marker);
   --color-pen: var(--pen);
-  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-sans: "Alexandria Variable", system-ui, sans-serif;
+  --font-display: "Reem Kufi Variable", "Alexandria Variable", sans-serif;
 }
 
 html { background: var(--night); }
+
+/* Type: Reem Kufi (geometric Kufi) gives headings their character;
+   Alexandria keeps body text clear at small sizes. */
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
 
 body {
   color: var(--ink);
