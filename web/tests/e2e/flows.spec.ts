@@ -37,6 +37,7 @@ test("teacher creates a class, student joins it with the code", async ({ page })
   // Teacher: make sure an academy exists, then add a class
   await login(page, T);
   await expect(page).toHaveURL(/\/teacher$/);
+  await expect(page.getByText("تعذّر تحميل")).toHaveCount(0);
   if (await page.getByRole("button", { name: "أنشئ الأكاديمية" }).isVisible()) {
     await page.fill("#f-name", "أكاديمية الاختبار");
     await page.getByRole("button", { name: "أنشئ الأكاديمية" }).click();
@@ -58,8 +59,9 @@ test("teacher creates a class, student joins it with the code", async ({ page })
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
   await logout(page);
 
-  // Student: a wrong code is refused, the right one works
+  // Student: the page loads cleanly, a wrong code is refused, the right one works
   await login(page, S);
+  await expect(page.getByText("تعذّر تحميل")).toHaveCount(0);
   await page.fill("#join-code", "ZZZZ-ZZZZ");
   await page.getByRole("button", { name: "انضم" }).click();
   await expect(page.locator("p[role=alert]")).toContainText("لا يوجد قسم");

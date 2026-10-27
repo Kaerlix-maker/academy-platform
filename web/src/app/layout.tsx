@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "منصة الأكاديميات", template: "%s · منصة الأكاديميات" },
+  title: { default: "Yahia Academy · يحيى أكاديمي", template: "%s · Yahia Academy" },
+  applicationName: "Yahia Academy",
   description: "أكاديميتك الرقمية: أقسام، دروس، واجبات، ومتابعة طلابك في مكان واحد.",
 };
 

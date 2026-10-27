@@ -13,7 +13,8 @@ type Row = {
     id: string;
     name: string;
     monthly_price_dzd: number;
-    academies: { name: string; profiles: { full_name: string } | null } | null;
+    academies: { name: string } | null;
+    teacher: { full_name: string } | null;
   } | null;
 };
 
@@ -22,7 +23,9 @@ export default async function StudentHome() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("class_members")
-    .select("status, classes(id, name, monthly_price_dzd, academies(name, profiles(full_name)))")
+    .select(
+      "status, classes(id, name, monthly_price_dzd, academies(name), teacher:profiles!classes_teacher_id_fkey(full_name))",
+    )
     .eq("student_id", user.id)
     .eq("status", "active")
     .order("joined_at", { ascending: false });
@@ -48,7 +51,7 @@ export default async function StudentHome() {
               <h2 className="text-lg font-semibold">{c!.name}</h2>
               <p className="text-sm text-ink-soft">
                 {c!.academies?.name}
-                {c!.academies?.profiles?.full_name ? ` · ${c!.academies.profiles.full_name}` : ""}
+                {c!.teacher?.full_name ? ` · ${c!.teacher.full_name}` : ""}
               </p>
               <p className="mt-3 text-sm">{dzd.format(c!.monthly_price_dzd)} دج شهريًا</p>
             </li>
