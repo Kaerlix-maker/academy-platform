@@ -29,7 +29,7 @@ export async function createAcademy(_: FormState, formData: FormData): Promise<F
 }
 
 export async function createClass(_: FormState, formData: FormData): Promise<FormState> {
-  await requireTeacher();
+  const user = await requireTeacher();
   const raw = {
     name: String(formData.get("name") ?? ""),
     description: String(formData.get("description") ?? ""),
@@ -40,7 +40,7 @@ export async function createClass(_: FormState, formData: FormData): Promise<For
 
   const supabase = await createClient();
   // RLS guarantees the academy belongs to this teacher.
-  const { data: academy } = await supabase.from("academies").select("id").maybeSingle();
+  const { data: academy } = await supabase.from("academies").select("id").eq("owner_id", user.id).maybeSingle();
   if (!academy) return { error: "أنشئ أكاديميتك أولًا.", values: raw };
 
   const { error } = await supabase.from("classes").insert({

@@ -5,7 +5,7 @@ export function Brand({ size = "md" }: { size?: "md" | "lg" }) {
     <Link href="/" className="inline-flex items-center gap-2.5 font-bold">
       <span
         aria-hidden
-        className={`grid place-items-center rounded-xl bg-board text-white ${size === "lg" ? "h-11 w-11 text-xl" : "h-9 w-9 text-lg"}`}
+        className={`grid place-items-center rounded-xl bg-white text-black ${size === "lg" ? "h-11 w-11 text-xl" : "h-9 w-9 text-lg"}`}
       >
         أ
       </span>

@@ -17,7 +17,7 @@ function NavLink({ item, path }: { item: Item; path: string }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={`flex flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[0.7rem] font-medium transition-colors ${
-        active ? "bg-white/80 text-board-strong shadow-sm" : "text-ink hover:bg-white/40"
+        active ? "bg-white/15 text-white" : "text-ink hover:bg-white/10"
       }`}
     >
       <Icon aria-hidden className="h-5 w-5" />
@@ -31,7 +31,7 @@ function SignOutButton() {
     <form action={signOut}>
       <button
         type="submit"
-        className="flex w-full flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[0.7rem] font-medium text-ink-soft hover:bg-white/40"
+        className="flex w-full flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[0.7rem] font-medium text-ink-soft hover:bg-white/10"
       >
         <LogOut aria-hidden className="h-5 w-5" />
         <span>خروج</span>

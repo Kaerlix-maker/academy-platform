@@ -36,10 +36,10 @@ export function SignupForm() {
           {TYPES.map(({ value, label, note, Icon }) => (
             <label
               key={value}
-              className="cursor-pointer rounded-2xl border border-white/70 bg-white/45 p-3 transition-colors has-[:checked]:border-board has-[:checked]:bg-white/90"
+              className="cursor-pointer rounded-2xl border border-white/12 bg-white/5 p-3 transition-colors has-[:checked]:border-board-strong has-[:checked]:bg-white/12"
             >
               <input type="radio" name="accountType" value={value} defaultChecked={chosen === value} className="sr-only" required />
-              <Icon aria-hidden className="mb-1 h-6 w-6 text-board" />
+              <Icon aria-hidden className="mb-1 h-6 w-6 text-board-strong" />
               <span className="block font-semibold">{label}</span>
               <span className="block text-xs text-ink-soft">{note}</span>
             </label>

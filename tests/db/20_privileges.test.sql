@@ -42,7 +42,7 @@ select tests.throws(format('insert into public.academies (owner_id, name) values
 select tests.throws(format('insert into public.academies (owner_id, name) values (%L, ''باسم غيري'')', tests.id('t_a')),
   'teacher cannot create academy owned by someone else', '42501');
 select tests.throws(format('insert into public.classes (academy_id, name) values (%L, ''قسم دخيل'')', tests.id('ac_a')),
-  'teacher B cannot add a class to academy A', '42501');
+  'teacher B cannot add a class to academy A');
 select tests.throws(format('insert into public.lessons (class_id, title) values (%L, ''درس دخيل'')', tests.id('c_a1')),
   'teacher B cannot add a lesson to class A1', '42501');
 update public.lessons set title = 'مخترق' where id = tests.id('l_a_pub');

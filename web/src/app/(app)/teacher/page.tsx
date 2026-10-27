@@ -10,9 +10,13 @@ export const metadata: Metadata = { title: "أكاديميتي" };
 const dzd = new Intl.NumberFormat("ar-DZ");
 
 export default async function TeacherHome() {
-  await requireTeacher();
+  const user = await requireTeacher();
   const supabase = await createClient();
-  const { data: academy } = await supabase.from("academies").select("id, name, description").maybeSingle();
+  const { data: academy } = await supabase
+    .from("academies")
+    .select("id, name, description")
+    .eq("owner_id", user.id)
+    .maybeSingle();
 
   if (!academy) {
     return (
@@ -55,7 +59,7 @@ export default async function TeacherHome() {
                     <h2 className="text-lg font-semibold">{c.name}</h2>
                     <p className="text-sm text-ink-soft">{dzd.format(c.monthly_price_dzd)} دج شهريًا</p>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/70 px-3 py-1 text-sm">
+                  <span className="inline-flex items-center gap-1.5 chip">
                     <Users aria-hidden className="h-4 w-4" /> {dzd.format(members)} طالب
                   </span>
                 </div>

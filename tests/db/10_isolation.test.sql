@@ -13,7 +13,7 @@ reset role;
 -- ---------------------------------------------------- student S1 (class A1)
 select tests.login(tests.id('s1'));
 set local role authenticated;
-select tests.eq(tests.count('select * from public.academies'), 1::bigint, 'S1 sees exactly one academy');
+select tests.eq(tests.count('select id from public.academies'), 1::bigint, 'S1 sees exactly one academy');
 select tests.eq((select id from public.academies), tests.id('ac_a'), 'S1 sees academy A');
 select tests.eq(tests.count('select * from public.classes'), 1::bigint, 'S1 sees only class A1');
 select tests.eq(tests.count('select * from public.lessons'), 1::bigint, 'S1 sees only the published lesson of A1');
@@ -29,14 +29,14 @@ select tests.throws('select * from public.join_attempts', 'join attempts are not
 
 -- ---------------------------------------------------- student S3 (no class)
 select tests.login(tests.id('s3'));
-select tests.eq(tests.count('select * from public.academies'), 0::bigint, 'S3 sees no academy');
+select tests.eq(tests.count('select id from public.academies'), 0::bigint, 'S3 sees no academy');
 select tests.eq(tests.count('select * from public.classes'), 0::bigint, 'S3 sees no class');
 select tests.eq(tests.count('select * from public.lessons'), 0::bigint, 'S3 sees no lesson');
 select tests.eq(tests.count('select * from public.profiles'), 1::bigint, 'S3 sees only own profile');
 
 -- ---------------------------------------------------- teacher A
 select tests.login(tests.id('t_a'));
-select tests.eq(tests.count('select * from public.academies'), 1::bigint, 'teacher A sees only own academy');
+select tests.eq(tests.count('select id from public.academies'), 1::bigint, 'teacher A sees only own academy');
 select tests.eq(tests.count('select * from public.classes'), 1::bigint, 'teacher A sees only own class');
 select tests.eq(tests.count('select * from public.lessons'), 2::bigint, 'teacher A sees own published + draft lessons');
 select tests.eq(tests.count('select * from public.assignments'), 2::bigint, 'teacher A sees own assignments incl. draft');
@@ -48,7 +48,7 @@ select tests.eq(tests.count('select * from public.class_members'), 1::bigint, 't
 select tests.login(tests.id('t_b'));
 select tests.eq(tests.count(format('select * from public.classes where id = %L', tests.id('c_a1'))), 0::bigint, 'teacher B cannot see class of teacher A');
 select tests.eq(tests.count(format('select * from public.lessons where class_id = %L', tests.id('c_a1'))), 0::bigint, 'teacher B cannot see lessons of teacher A');
-select tests.eq(tests.count(format('select * from public.academies where id = %L', tests.id('ac_a'))), 0::bigint, 'teacher B cannot see academy A');
+select tests.eq(tests.count(format('select id from public.academies where id = %L', tests.id('ac_a'))), 0::bigint, 'teacher B cannot see academy A');
 
 -- ---------------------------------------------------- platform admin
 select tests.login(tests.id('adm'));
