@@ -9,46 +9,57 @@ type Item = { href: string; label: string; icon: "grid" | "shield" };
 
 const ICONS = { grid: LayoutGrid, shield: ShieldCheck };
 
+function NavLink({ item, path }: { item: Item; path: string }) {
+  const Icon = ICONS[item.icon];
+  const active = path === item.href || path.startsWith(item.href + "/");
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? "page" : undefined}
+      className={`flex flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[0.7rem] font-medium transition-colors ${
+        active ? "bg-white/80 text-board-strong shadow-sm" : "text-ink hover:bg-white/40"
+      }`}
+    >
+      <Icon aria-hidden className="h-5 w-5" />
+      <span>{item.label}</span>
+    </Link>
+  );
+}
+
+function SignOutButton() {
+  return (
+    <form action={signOut}>
+      <button
+        type="submit"
+        className="flex w-full flex-col items-center gap-1 rounded-2xl px-3 py-2 text-[0.7rem] font-medium text-ink-soft hover:bg-white/40"
+      >
+        <LogOut aria-hidden className="h-5 w-5" />
+        <span>خروج</span>
+      </button>
+    </form>
+  );
+}
+
 export function Nav({ items }: { items: Item[] }) {
   const path = usePathname();
-  const link = (item: Item, compact: boolean) => {
-    const Icon = ICONS[item.icon];
-    const active = path === item.href || path.startsWith(item.href + "/");
-    return (
-      <Link
-        key={item.href}
-        href={item.href}
-        aria-current={active ? "page" : undefined}
-        className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 font-medium transition-colors ${
-          active ? "bg-white/85 text-board-strong" : "text-ink hover:bg-white/50"
-        } ${compact ? "flex-col gap-0.5 px-4 py-1.5 text-xs" : ""}`}
-      >
-        <Icon aria-hidden className="h-5 w-5" />
-        <span>{item.label}</span>
-      </Link>
-    );
-  };
-
   return (
     <>
-      {/* Desktop: rail on the right (start side in RTL) */}
-      <nav aria-label="القائمة الرئيسية" className="glass sticky top-4 hidden h-[calc(100dvh-2rem)] w-56 shrink-0 flex-col gap-1 rounded-3xl p-3 md:flex">
-        {items.map((i) => link(i, false))}
-        <form action={signOut} className="mt-auto">
-          <button type="submit" className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 font-medium text-ink-soft hover:bg-white/50">
-            <LogOut aria-hidden className="h-5 w-5" /> تسجيل الخروج
-          </button>
-        </form>
+      {/* Desktop: slim icon rail on the start side (right in RTL) */}
+      <nav
+        aria-label="القائمة الرئيسية"
+        className="glass sticky top-4 hidden h-[calc(100dvh-2rem)] w-20 shrink-0 flex-col items-stretch gap-1 rounded-[1.75rem] p-2 md:flex"
+      >
+        {items.map((i) => <NavLink key={i.href} item={i} path={path} />)}
+        <div className="mt-auto"><SignOutButton /></div>
       </nav>
 
-      {/* Mobile: floating dock at the bottom */}
-      <nav aria-label="القائمة الرئيسية" className="glass glass-strong fixed inset-x-4 bottom-4 z-20 flex justify-around rounded-3xl p-1.5 md:hidden">
-        {items.map((i) => link(i, true))}
-        <form action={signOut}>
-          <button type="submit" className="flex flex-col items-center gap-0.5 rounded-2xl px-4 py-1.5 text-xs font-medium text-ink-soft">
-            <LogOut aria-hidden className="h-5 w-5" /> خروج
-          </button>
-        </form>
+      {/* Phone: floating dock */}
+      <nav
+        aria-label="القائمة الرئيسية"
+        className="glass fixed inset-x-0 bottom-4 z-20 mx-auto flex w-fit gap-1 rounded-full px-2 py-1.5 md:hidden"
+      >
+        {items.map((i) => <NavLink key={i.href} item={i} path={path} />)}
+        <SignOutButton />
       </nav>
     </>
   );
