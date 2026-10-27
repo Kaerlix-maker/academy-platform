@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import { requireStudent } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { JoinForm } from "./join-form";
+
+export const metadata: Metadata = { title: "أقسامي" };
+
+const dzd = new Intl.NumberFormat("ar-DZ");
+
+type Row = {
+  status: "active" | "removed";
+  classes: {
+    id: string;
+    name: string;
+    monthly_price_dzd: number;
+    academies: { name: string; profiles: { full_name: string } | null } | null;
+  } | null;
+};
+
+export default async function StudentHome() {
+  const user = await requireStudent();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("class_members")
+    .select("status, classes(id, name, monthly_price_dzd, academies(name, profiles(full_name)))")
+    .eq("student_id", user.id)
+    .eq("status", "active")
+    .order("joined_at", { ascending: false });
+  if (error) console.error("student classes", error.message);
+  const rows = ((data ?? []) as unknown as Row[]).filter((r) => r.classes);
+
+  return (
+    <>
+      <section className="glass rounded-3xl p-6">
+        <h1 className="mb-1 text-2xl font-bold">مرحبًا {user.fullName}</h1>
+        <p className="mb-5 text-ink-soft">انضم إلى قسم بالكود الذي أعطاك إياه أستاذك.</p>
+        <JoinForm />
+      </section>
+
+      {error ? (
+        <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل أقسامك. حدّث الصفحة.</p>
+      ) : rows.length === 0 ? (
+        <p className="glass rounded-2xl p-5 text-ink-soft">لم تنضم إلى أي قسم بعد.</p>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2">
+          {rows.map(({ classes: c }) => (
+            <li key={c!.id} className="glass rounded-3xl p-5">
+              <h2 className="text-lg font-semibold">{c!.name}</h2>
+              <p className="text-sm text-ink-soft">
+                {c!.academies?.name}
+                {c!.academies?.profiles?.full_name ? ` · ${c!.academies.profiles.full_name}` : ""}
+              </p>
+              <p className="mt-3 text-sm">{dzd.format(c!.monthly_price_dzd)} دج شهريًا</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,27 @@
+import { Brand } from "@/components/brand";
+import { requireUser } from "@/lib/auth";
+import { Nav } from "./nav";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  const home = user.accountType === "teacher" ? "/teacher" : "/student";
+  const items = [
+    { href: home, label: user.accountType === "teacher" ? "أكاديميتي" : "أقسامي", icon: "grid" as const },
+    // The admin link is added together with the admin pages (phase 2).
+  ];
+
+  return (
+    <div className="mx-auto flex w-full max-w-6xl gap-5 px-4 pb-28 pt-4 md:pb-6">
+      <Nav items={items} />
+      <div className="min-w-0 flex-1 space-y-5">
+        <header className="flex items-center justify-between gap-3">
+          <Brand />
+          <p className="truncate text-sm text-ink-soft">
+            {user.fullName} · {user.accountType === "teacher" ? "أستاذ" : "طالب"}
+          </p>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
