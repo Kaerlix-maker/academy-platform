@@ -20,6 +20,7 @@ PSQL=(psql -h "$WORK" -p "$PORT" -U postgres -X -q -v ON_ERROR_STOP=1)
 "${PSQL[@]}" -c "create database app" >/dev/null
 DB=("${PSQL[@]}" -d app)
 
+python3 "$ROOT/scripts/lint-sql.py"
 echo "== loading Supabase stand-in, migrations, helpers"
 "${DB[@]}" -f "$ROOT/tests/db/00_supabase_stub.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do

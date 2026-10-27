@@ -331,7 +331,7 @@ create function public.update_platform_fee(p_fee integer) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_admin uuid := public.require_admin();
 begin
-  update public.platform_settings set platform_fee_dzd = p_fee;
+  update public.platform_settings set platform_fee_dzd = p_fee where id;
   insert into public.admin_audit_log (admin_id, action, details)
   values (v_admin, 'settings.platform_fee', jsonb_build_object('platform_fee_dzd', p_fee));
 end $$;

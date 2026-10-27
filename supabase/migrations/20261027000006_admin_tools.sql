@@ -16,7 +16,8 @@ begin
   update public.platform_settings
      set payee_name = nullif(btrim(coalesce(p_name, '')), ''),
          baridimob_rip = nullif(regexp_replace(coalesce(p_rip, ''), '\s', '', 'g'), ''),
-         ccp_account = nullif(btrim(coalesce(p_ccp, '')), '');
+         ccp_account = nullif(btrim(coalesce(p_ccp, '')), '')
+   where id;
   insert into public.admin_audit_log (admin_id, action, details)
   values (v_admin, 'settings.payment_details', jsonb_build_object('rip', p_rip, 'ccp', p_ccp));
 end $$;

@@ -22,6 +22,7 @@ export async function reviewPayment(_: FormState, formData: FormData): Promise<F
   const supabase = await createClient();
   const { error } = await supabase.rpc("review_payment", { p_payment: paymentId, p_approve: approve, p_reason: approve ? null : reason });
   if (error) {
+    console.error("reviewPayment", error.code, error.message);
     const m = error.message;
     return { error: /already reviewed/i.test(m) ? "رُوجعت هذه الدفعة من قبل." : toArabicError(error), values: { reason } };
   }
@@ -52,6 +53,7 @@ export async function recordPayout(_: FormState, formData: FormData): Promise<Fo
     p_note: raw.note || null,
   });
   if (error) {
+    console.error("recordPayout", error.code, error.message);
     const m = error.message;
     return { error: /exceeds teacher balance/i.test(m) ? "المبلغ أكبر من رصيد الأستاذ." : toArabicError(error), values: raw };
   }
@@ -92,7 +94,10 @@ export async function updateSettings(_: FormState, formData: FormData): Promise<
     supabase.rpc("update_payment_details", { p_name: raw.name, p_rip: raw.rip, p_ccp: raw.ccp }),
   ]);
   const error = a.error ?? b.error;
-  if (error) return { error: toArabicError(error), values: raw };
+  if (error) {
+    console.error("updateSettings", error.code, error.message);
+    return { error: toArabicError(error), values: raw };
+  }
   revalidatePath("/admin/settings");
   return { success: "حُفظت الإعدادات.", values: raw };
 }
