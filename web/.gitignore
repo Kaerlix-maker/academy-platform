@@ -45,3 +45,4 @@ next-env.d.ts
 # OpenNext / Cloudflare
 .open-next
 .wrangler
+test-results/
