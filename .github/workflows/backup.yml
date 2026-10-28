@@ -33,7 +33,12 @@ jobs:
         env:
           DB: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          pg_dump "$DB" -Fc --no-owner --no-privileges -n public -n auth -n storage -f backup.dump
+          if ! pg_dump "$DB" -Fc --no-owner --no-privileges -n public -n auth -n storage -f backup.dump 2> err.txt; then
+            # one line, secrets are masked by GitHub; strip any connection string just in case
+            msg=$(sed -E 's#postgres(ql)?://[^ ]*#<db-url>#g' err.txt | tr '\n' ' ' | cut -c1-400)
+            echo "::error::pg_dump failed: $msg"
+            exit 1
+          fi
           ls -lh backup.dump
 
       - name: Verify the dump is readable and complete
