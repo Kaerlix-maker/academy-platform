@@ -83,6 +83,7 @@ describe("joinCodeSchema", () => {
 describe("toArabicError", () => {
   it("maps known auth errors", () => {
     expect(toArabicError({ message: "Invalid login credentials" })).toMatch(/غير صحيحة/);
+    expect(toArabicError({ message: "Error sending confirmation email" })).toMatch(/تعذّر إرسال رسالة البريد/);
     expect(toArabicError({ message: "User already registered" })).toMatch(/مسجّل/);
   });
   it("maps our database errors", () => {

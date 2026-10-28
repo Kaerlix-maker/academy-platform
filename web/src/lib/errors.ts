@@ -11,6 +11,7 @@ const RULES: Array<[RegExp, string]> = [
   [/user already registered|already been registered/i, "هذا البريد مسجّل من قبل. سجّل الدخول بدلًا من ذلك"],
   [/password should be at least|weak password/i, "كلمة السر ضعيفة. استعمل 8 أحرف على الأقل مع أرقام"],
   [/rate limit|too many requests|security purposes/i, "محاولات كثيرة. انتظر دقيقة ثم أعد المحاولة"],
+  [/error sending .*email/i, "تعذّر إرسال رسالة البريد الآن. أعد المحاولة بعد دقائق، وإن تكرر الأمر راسلنا"],
   [/same password|should be different/i, "اختر كلمة سر مختلفة عن القديمة"],
   [/auth session missing|jwt expired|not authenticated/i, "انتهت جلستك. سجّل الدخول من جديد"],
   // Our database functions
