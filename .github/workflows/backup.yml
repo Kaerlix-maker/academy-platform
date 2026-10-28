@@ -1,0 +1,63 @@
+# Daily encrypted database backup.
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   SUPABASE_DB_URL     Supabase "Session pooler" connection string (with the DB password)
+#   BACKUP_PASSPHRASE   long random passphrase; keep a copy offline — without it the backups cannot be opened
+# Restore: download the artifact, then
+#   gpg --batch --passphrase "$BACKUP_PASSPHRASE" -d backup.dump.gpg > backup.dump
+#   pg_restore --list backup.dump        (see scripts/backup-restore-test.sh for a full restore)
+name: Daily database backup
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # 03:17 Algeria time
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    container: postgres:17
+    timeout-minutes: 20
+    steps:
+      - name: Check secrets
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DB" ] || { echo "::error::SUPABASE_DB_URL secret is missing"; exit 1; }
+          [ ${#PASS} -ge 20 ] || { echo "::error::BACKUP_PASSPHRASE is missing or shorter than 20 characters"; exit 1; }
+
+      - name: Dump (public, auth, storage metadata)
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          pg_dump "$DB" -Fc --no-owner --no-privileges -n public -n auth -n storage -f backup.dump
+          ls -lh backup.dump
+
+      - name: Verify the dump is readable and complete
+        run: |
+          pg_restore --list backup.dump > toc.txt
+          for t in profiles academies classes class_members lessons assignments submissions payments live_sessions; do
+            grep -q "TABLE DATA public $t " toc.txt || { echo "::error::table $t missing from backup"; exit 1; }
+          done
+          grep -q "TABLE DATA auth users " toc.txt || { echo "::error::auth.users missing from backup"; exit 1; }
+          echo "OK: $(grep -c 'TABLE DATA' toc.txt) tables with data"
+
+      - name: Encrypt
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          apt-get update -qq && apt-get install -y -qq gnupg >/dev/null
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" \
+              --symmetric --cipher-algo AES256 -o backup.dump.gpg backup.dump
+          rm -f backup.dump toc.txt
+          ls -lh backup.dump.gpg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ github.run_id }}
+          path: backup.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
