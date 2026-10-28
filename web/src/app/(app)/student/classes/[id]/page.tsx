@@ -7,6 +7,7 @@ import { requireStudent } from "@/lib/auth";
 import { formatPeriod, nextPeriod, periodOf, STATUS_LABEL, type PaymentStatus } from "@/lib/period";
 import { PayForm } from "./pay-form";
 import { createClient } from "@/lib/supabase/server";
+import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/components/live-sessions";
 
 export const metadata: Metadata = { title: "دروس القسم" };
 
@@ -45,6 +46,15 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           .eq("class_id", id)
           .order("created_at", { ascending: false })
       : { data: [] };
+  const { data: sessions } =
+    access === "open"
+      ? await supabase
+          .from("live_sessions")
+          .select("id, title, starts_at, duration_min, meeting_url")
+          .eq("class_id", id)
+          .gte("starts_at", sessionsWindowStart())
+          .order("starts_at")
+      : { data: [] };
   const now = new Date();
 
   // Subscription: this student's payments for this class, and where to pay.
@@ -75,6 +85,13 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
         <p className="text-sm text-ink-soft">{academy}{teacher ? ` · ${teacher}` : ""}</p>
         <h1 className="text-2xl font-semibold">{cls.name}</h1>
       </section>
+
+      {access === "open" && (sessions ?? []).length > 0 ? (
+        <section className="glass space-y-4 rounded-3xl p-6">
+          <h2 className="text-lg">الحصص المباشرة</h2>
+          <LiveSessionList sessions={(sessions ?? []) as LiveSession[]} emptyText="لا حصص قادمة." />
+        </section>
+      ) : null}
 
       {access === "locked" ? (
         <section className="glass flex items-start gap-4 rounded-3xl p-6">

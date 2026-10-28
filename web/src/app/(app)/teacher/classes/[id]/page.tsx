@@ -5,8 +5,9 @@ import { ChevronRight, FileText, PlayCircle } from "lucide-react";
 import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ConfirmButton } from "@/components/confirm-button";
-import { removeStudent } from "../../actions";
-import { NewAssignmentForm, NewLessonForm } from "../../forms";
+import { deleteLiveSession, removeStudent } from "../../actions";
+import { NewAssignmentForm, NewLessonForm, NewLiveSessionForm } from "../../forms";
+import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/components/live-sessions";
 import { formatAlgiers } from "@/lib/time";
 
 export const metadata: Metadata = { title: "إدارة القسم" };
@@ -28,6 +29,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     { data: lessons, error: lessonsError },
     { data: members, error: membersError },
     { data: assignments, error: assignmentsError },
+    { data: sessions, error: sessionsError },
   ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
@@ -46,10 +48,16 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       .select("id, title, due_at, is_published, submissions(graded_at)")
       .eq("class_id", id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("live_sessions")
+      .select("id, title, starts_at, duration_min, meeting_url")
+      .eq("class_id", id)
+      .gte("starts_at", sessionsWindowStart())
+      .order("starts_at"),
   ]);
   if (!cls) notFound();
-  if (lessonsError || membersError || assignmentsError)
-    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message);
+  if (lessonsError || membersError || assignmentsError || sessionsError)
+    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message, sessionsError?.message);
   const roster = (members ?? []) as unknown as Member[];
 
   return (
@@ -66,9 +74,23 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
         <div className="ticket px-4 py-2 text-xl font-bold">{cls.join_code.slice(0, 4)}-{cls.join_code.slice(4)}</div>
       </section>
 
-      {lessonsError || membersError || assignmentsError ? (
+      {lessonsError || membersError || assignmentsError || sessionsError ? (
         <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل بعض البيانات. حدّث الصفحة.</p>
       ) : null}
+
+      <section className="glass space-y-5 rounded-3xl p-6">
+        <h2 className="text-lg font-semibold">الحصص المباشرة</h2>
+        <LiveSessionList
+          sessions={(sessions ?? []) as LiveSession[]}
+          emptyText="لا حصص قادمة. أضف حصة وسيراها طلاب القسم مع رابطها."
+          deleteAction={deleteLiveSession}
+          classId={cls.id}
+        />
+        <details className="border-t border-white/10 pt-5">
+          <summary className="cursor-pointer font-medium">حصة مباشرة جديدة</summary>
+          <div className="mt-4"><NewLiveSessionForm classId={cls.id} /></div>
+        </details>
+      </section>
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
         <section className="glass space-y-5 rounded-3xl p-6">

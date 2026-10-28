@@ -7,6 +7,7 @@ import {
   createAssignment,
   createClass,
   createLesson,
+  createLiveSession,
   gradeSubmission,
   joinSchool,
   recordLessonFile,
@@ -347,6 +348,26 @@ export function StaffPayoutForm({ staff }: { staff: { id: string; name: string }
         <Field idPrefix="sp" label="ملاحظة (اختياري)" name="note" state={state} placeholder="مثال: أجرة أكتوبر" />
         <SubmitButton pendingText="جارٍ التسجيل…">سجّل</SubmitButton>
       </div>
+    </form>
+  );
+}
+
+export function NewLiveSessionForm({ classId }: { classId: string }) {
+  const [state, action] = useActionState(createLiveSession, null as FormState);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <input type="hidden" name="classId" value={classId} />
+      <FormMessage state={state} />
+      <Field idPrefix="live" label="عنوان الحصة" name="title" state={state} required placeholder="مثال: مراجعة الدوال الأسية" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field idPrefix="live" label="الموعد (بتوقيت الجزائر)" name="startsAt" type="datetime-local" state={state} required dir="ltr" />
+        <Field idPrefix="live" label="المدة بالدقائق" name="durationMin" type="number" inputMode="numeric" min={10} max={300} state={state}
+          defaultValue={state?.values?.durationMin ?? "60"} dir="ltr" />
+      </div>
+      <Field idPrefix="live" label="رابط الحصة" name="meetingUrl" type="url" state={state} required dir="ltr"
+        placeholder="https://meet.google.com/abc-defg-hij"
+        hint="أنشئ الحصة في Google Meet أو Jitsi أو Zoom، ثم الصق رابطها هنا." />
+      <SubmitButton pendingText="جارٍ الإضافة…">أضف الحصة</SubmitButton>
     </form>
   );
 }

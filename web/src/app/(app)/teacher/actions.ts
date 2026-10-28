@@ -7,7 +7,7 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
 import { ALLOWED_FILE_TYPES, MAX_FILE_BYTES } from "@/lib/media";
-import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, schoolCodeSchema } from "@/lib/validation";
+import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, liveSessionSchema, schoolCodeSchema } from "@/lib/validation";
 import { algiersLocalToIso } from "@/lib/time";
 import type { FormState } from "@/components/form";
 
@@ -417,4 +417,50 @@ export async function recordStaffPayout(_: FormState, formData: FormData): Promi
   }
   revalidatePath("/teacher/earnings");
   return { success: "سُجِّل ما سلّمته للأستاذ، وسيراه في حسابه." };
+}
+
+// ------------------------------------------------------------ live lessons
+
+export async function createLiveSession(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const raw = {
+    title: String(formData.get("title") ?? ""),
+    startsAt: String(formData.get("startsAt") ?? ""),
+    durationMin: String(formData.get("durationMin") ?? ""),
+    meetingUrl: String(formData.get("meetingUrl") ?? ""),
+  };
+  if (!classId) return { error: "القسم غير موجود.", values: raw };
+  const parsed = liveSessionSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values: raw };
+  const starts = algiersLocalToIso(parsed.data.startsAt);
+  if (!starts) return { fields: { startsAt: "اختر تاريخًا وساعة صحيحين" }, values: raw };
+  if (new Date(starts).getTime() < Date.now() - 60 * 60 * 1000)
+    return { fields: { startsAt: "هذا الموعد في الماضي" }, values: raw };
+
+  const supabase = await createClient();
+  const { error } = await supabase.from("live_sessions").insert({
+    class_id: classId,
+    title: parsed.data.title,
+    starts_at: starts,
+    duration_min: parsed.data.durationMin,
+    meeting_url: parsed.data.meetingUrl,
+  });
+  if (error) {
+    console.error("createLiveSession", error.code, error.message);
+    return { error: toArabicError(error), values: raw };
+  }
+  revalidatePath(`/teacher/classes/${classId}`);
+  return { success: "أُضيفت الحصة. يراها طلاب القسم الآن." };
+}
+
+export async function deleteLiveSession(formData: FormData) {
+  await requireTeacher();
+  const sessionId = id(formData.get("sessionId"));
+  const classId = id(formData.get("classId"));
+  if (!sessionId || !classId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("live_sessions").delete().eq("id", sessionId);
+  if (error) console.error("deleteLiveSession", error.message);
+  revalidatePath(`/teacher/classes/${classId}`);
 }

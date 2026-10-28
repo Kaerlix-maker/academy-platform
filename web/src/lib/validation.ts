@@ -108,3 +108,22 @@ export const gradeSchema = z.object({
 });
 
 export const answerSchema = z.string().max(50000, "الإجابة طويلة جدًا");
+
+// Live lessons: only meeting hosts teachers actually use (same rule as the database).
+export const MEETING_URL_RE =
+  /^https:\/\/(meet\.google\.com|meet\.jit\.si|([a-z0-9-]+\.)?zoom\.us|teams\.microsoft\.com|teams\.live\.com)\//;
+
+export const liveSessionSchema = z.object({
+  title: trimmed(2, 200, "عنوان الحصة حرفان على الأقل", "عنوان الحصة طويل جدًا"),
+  startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/, "اختر تاريخًا وساعة صحيحين"),
+  durationMin: z.coerce
+    .number("أدخل المدة بالدقائق")
+    .int("أدخل المدة بالدقائق")
+    .min(10, "أقل مدة 10 دقائق")
+    .max(300, "أطول مدة 5 ساعات"),
+  meetingUrl: z
+    .string()
+    .trim()
+    .max(500, "الرابط طويل جدًا")
+    .regex(MEETING_URL_RE, "ضع رابط Google Meet أو Jitsi أو Zoom أو Teams يبدأ بـ https://"),
+});
