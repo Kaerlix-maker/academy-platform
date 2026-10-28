@@ -42,6 +42,8 @@ test("student pays by BaridiMob, admin rejects then confirms, teacher sees earni
   const card = page.locator("li", { hasText: className });
   const code = (await card.locator(".ticket").textContent())!.replace("-", "").trim();
   await page.getByRole("link", { name: "مداخيلي" }).click();
+  await page.waitForURL(/\/teacher\/earnings$/);
+  await expect(page.locator("dd").first()).toBeVisible();
   const before = Number((await page.locator("dd").first().textContent())!.replace(/[^\d]/g, "")) || 0;
   await logout(page);
 
@@ -102,6 +104,8 @@ test("student pays by BaridiMob, admin rejects then confirms, teacher sees earni
   // teacher: earned 1000 more (1500 - 500 platform fee)
   await login(page, T, /\/teacher$/);
   await page.getByRole("link", { name: "مداخيلي" }).click();
+  await page.waitForURL(/\/teacher\/earnings$/);
+  await expect(page.locator("dd").first()).toBeVisible();
   const after = Number((await page.locator("dd").first().textContent())!.replace(/[^\d]/g, ""));
   expect(after - before).toBe(1000);
   await logout(page);
