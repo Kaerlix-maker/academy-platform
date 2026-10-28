@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { SettingsForm } from "../forms";
+import { MonitoringTestForm, SettingsForm } from "../forms";
 
 export const metadata: Metadata = { title: "إعدادات المنصة" };
 
@@ -48,6 +48,11 @@ export default async function AdminSettings() {
             ))}
           </ul>
         )}
+      </section>
+      <section className="glass space-y-3 rounded-3xl p-6">
+        <h2 className="text-lg">مراقبة الأخطاء</h2>
+        <p className="text-sm text-ink-soft">أخطاء المستخدمين تُرسل تلقائيًا إلى Sentry. استعمل هذا الزر للتأكد أن الربط يعمل.</p>
+        <MonitoringTestForm />
       </section>
     </div>
   );

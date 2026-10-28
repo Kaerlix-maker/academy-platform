@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
+import { reportError } from "@/lib/monitoring";
 import type { FormState } from "@/components/form";
 
 // The database re-checks admin rights inside every function (require_admin).
@@ -101,4 +102,13 @@ export async function updateSettings(_: FormState, formData: FormData): Promise<
   }
   revalidatePath("/admin/settings");
   return { success: "حُفظت الإعدادات.", values: raw };
+}
+
+// Sends one test event to monitoring, so the admin can check the connection.
+export async function sendTestError(_: FormState): Promise<FormState> {
+  const user = await requireAdmin();
+  const err = new Error(`اختبار المراقبة ${new Date().toISOString()}`);
+  err.name = "MonitoringTest";
+  await reportError(err, { runtime: "server", path: "/admin/settings", userId: user.id });
+  return { success: "أُرسل خطأ تجريبي. يجب أن يظهر في Sentry خلال دقيقة." };
 }

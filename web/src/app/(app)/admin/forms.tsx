@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { recordPayout, reviewPayment, updateSettings } from "./actions";
+import { recordPayout, reviewPayment, sendTestError, updateSettings } from "./actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 
 export function ReviewForm({ paymentId }: { paymentId: string }) {
@@ -80,6 +80,16 @@ export function SettingsForm({ fee, name, rip, ccp }: { fee: number; name: strin
         <Field label="رقم حساب CCP (اختياري)" name="ccp" dir="ltr" state={state} defaultValue={v?.ccp ?? ccp} />
       </fieldset>
       <SubmitButton pendingText="جارٍ الحفظ…">احفظ الإعدادات</SubmitButton>
+    </form>
+  );
+}
+
+export function MonitoringTestForm() {
+  const [state, action] = useActionState(sendTestError, null as FormState);
+  return (
+    <form action={action} className="space-y-3">
+      <FormMessage state={state} />
+      <SubmitButton pendingText="جارٍ الإرسال…">أرسل خطأ تجريبيًا</SubmitButton>
     </form>
   );
 }

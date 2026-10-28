@@ -2,6 +2,9 @@
 // Arabic messages. Unknown errors get a generic message; details are logged
 // on the server, never shown to the user.
 
+import { after } from "next/server";
+import { reportError } from "./monitoring";
+
 type AnyError = { message?: string; code?: string; status?: number } | null | undefined;
 
 const RULES: Array<[RegExp, string]> = [
@@ -39,5 +42,18 @@ export function toArabicError(error: AnyError): string {
   for (const [pattern, message] of RULES) {
     if (pattern.test(text)) return message;
   }
+  reportUnexpected(error);
   return GENERIC_ERROR;
+}
+
+// Errors we have no Arabic message for are, by definition, unexpected: send them
+// to monitoring after the response (so the user never waits for it).
+function reportUnexpected(error: AnyError) {
+  const err = new Error(`${error?.code ?? "no-code"}: ${error?.message ?? "unknown error"}`);
+  err.name = "UnexpectedServerError";
+  try {
+    after(() => reportError(err, { runtime: "server" }));
+  } catch {
+    void reportError(err, { runtime: "server" }); // outside a request (tests, scripts)
+  }
 }
