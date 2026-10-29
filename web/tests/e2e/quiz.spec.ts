@@ -58,7 +58,7 @@ test("teacher builds a QCM; student answers once, gets an automatic grade; answe
   await addQuestion(page, "كم يساوي 2+2؟", ["3", "4", "5"], 1);
   await addQuestion(page, "ما مشتقة e^x؟", ["e^x", "x"], 0);
   await page.getByRole("button", { name: "انشر الاختبار للطلاب" }).click();
-  await expect(page.locator("p[role=status]")).toContainText("نُشر الاختبار");
+  await expect(page.locator("p[role=status]", { hasText: "نُشر الاختبار" })).toBeVisible();
   const ids = await page.locator("[id]").evaluateAll((els) => els.map((e) => e.id));
   expect(new Set(ids).size).toBe(ids.length);
   await logout(page);
