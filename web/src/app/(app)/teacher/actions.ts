@@ -7,7 +7,7 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
 import { ALLOWED_FILE_TYPES, MAX_FILE_BYTES } from "@/lib/media";
-import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, liveSessionSchema, schoolCodeSchema } from "@/lib/validation";
+import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, liveSessionSchema, questionSchema, quizTitleSchema, schoolCodeSchema } from "@/lib/validation";
 import { algiersLocalToIso } from "@/lib/time";
 import type { FormState } from "@/components/form";
 
@@ -463,4 +463,91 @@ export async function deleteLiveSession(formData: FormData) {
   const { error } = await supabase.from("live_sessions").delete().eq("id", sessionId);
   if (error) console.error("deleteLiveSession", error.message);
   revalidatePath(`/teacher/classes/${classId}`);
+}
+
+// ------------------------------------------------------------ QCM quizzes
+
+export async function createQuiz(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const title = String(formData.get("title") ?? "");
+  if (!classId) return { error: "القسم غير موجود.", values: { title } };
+  const parsed = quizTitleSchema.safeParse(title);
+  if (!parsed.success) return { fields: { title: parsed.error.issues[0].message }, values: { title } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("quizzes").insert({ class_id: classId, title: parsed.data }).select("id").single();
+  if (error) {
+    console.error("createQuiz", error.code, error.message);
+    return { error: toArabicError(error), values: { title } };
+  }
+  redirect(`/teacher/quizzes/${data.id}`);
+}
+
+export async function addQuestion(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const quizId = id(formData.get("quizId"));
+  const choices = [0, 1, 2, 3, 4, 5].map((i) => String(formData.get(`choice${i}`) ?? ""));
+  const raw = { prompt: String(formData.get("prompt") ?? ""), choices, correct: String(formData.get("correct") ?? "") };
+  const values: Record<string, string> = { prompt: raw.prompt, correct: raw.correct };
+  choices.forEach((c, i) => (values[`choice${i}`] = c));
+  if (!quizId) return { error: "الاختبار غير موجود.", values };
+  const parsed = questionSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values };
+
+  const supabase = await createClient();
+  const { count } = await supabase.from("quiz_questions").select("id", { count: "exact", head: true }).eq("quiz_id", quizId);
+  if ((count ?? 0) >= 100) return { error: "الحد الأقصى 100 سؤال في الاختبار.", values };
+  const { error } = await supabase.from("quiz_questions").insert({
+    quiz_id: quizId,
+    prompt: parsed.data.prompt,
+    choices: parsed.data.choices,
+    correct_index: parsed.data.correct,
+    position: (count ?? 0) + 1,
+  });
+  if (error) {
+    console.error("addQuestion", error.code, error.message);
+    return { error: toArabicError(error), values };
+  }
+  revalidatePath(`/teacher/quizzes/${quizId}`);
+  return { success: "أُضيف السؤال." };
+}
+
+export async function deleteQuestion(formData: FormData) {
+  await requireTeacher();
+  const questionId = id(formData.get("questionId"));
+  const quizId = id(formData.get("quizId"));
+  if (!questionId || !quizId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("quiz_questions").delete().eq("id", questionId);
+  if (error) console.error("deleteQuestion", error.message);
+  revalidatePath(`/teacher/quizzes/${quizId}`);
+}
+
+export async function setQuizPublished(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const quizId = id(formData.get("quizId"));
+  const publish = formData.get("publish") === "1";
+  if (!quizId) return { error: "الاختبار غير موجود." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("quizzes").update({ is_published: publish }).eq("id", quizId);
+  if (error) {
+    console.error("setQuizPublished", error.code, error.message);
+    return { error: toArabicError(error) };
+  }
+  revalidatePath(`/teacher/quizzes/${quizId}`);
+  return { success: publish ? "نُشر الاختبار. يراه طلاب القسم الآن." : "أُخفي الاختبار عن الطلاب." };
+}
+
+export async function deleteQuiz(formData: FormData) {
+  await requireTeacher();
+  const quizId = id(formData.get("quizId"));
+  const classId = id(formData.get("classId"));
+  if (!quizId || !classId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("quizzes").delete().eq("id", quizId);
+  if (error) {
+    console.error("deleteQuiz", error.message);
+    return;
+  }
+  redirect(`/teacher/classes/${classId}`);
 }

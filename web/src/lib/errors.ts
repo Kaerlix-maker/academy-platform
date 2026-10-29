@@ -31,6 +31,10 @@ const RULES: Array<[RegExp, string]> = [
   [/monthly price must be at least/i, "السعر أقل من الحد الأدنى المسموح"],
   [/monthly price must be at most/i, "السعر أعلى من الحد الأقصى المسموح"],
   [/academies_owner_id_key|duplicate key.*academ/i, "لديك أكاديمية بالفعل"],
+  [/quiz has no questions|published quiz needs at least one question/i, "أضف سؤالًا واحدًا على الأقل قبل نشر الاختبار"],
+  [/quiz already answered by students/i, "أجاب بعض الطلاب على هذا الاختبار، فلا يمكن تعديل أسئلته"],
+  [/quiz already submitted/i, "أجبت على هذا الاختبار من قبل. لكل طالب محاولة واحدة"],
+  [/answers do not match the questions/i, "تغيّرت أسئلة الاختبار. حدّث الصفحة وأعد الإجابة"],
   [/not allowed|permission denied|row-level security|admin only/i, "ليست لديك صلاحية لهذا الإجراء"],
   [/fetch failed|network|failed to fetch/i, "تعذّر الاتصال بالخادم. تحقق من الإنترنت وأعد المحاولة"],
 ];

@@ -8,6 +8,9 @@ import {
   createClass,
   createLesson,
   createLiveSession,
+  createQuiz,
+  addQuestion,
+  setQuizPublished,
   gradeSubmission,
   joinSchool,
   recordLessonFile,
@@ -368,6 +371,70 @@ export function NewLiveSessionForm({ classId }: { classId: string }) {
         placeholder="https://meet.google.com/abc-defg-hij"
         hint="أنشئ الحصة في Google Meet أو Jitsi أو Zoom، ثم الصق رابطها هنا." />
       <SubmitButton pendingText="جارٍ الإضافة…">أضف الحصة</SubmitButton>
+    </form>
+  );
+}
+
+export function NewQuizForm({ classId }: { classId: string }) {
+  const [state, action] = useActionState(createQuiz, null as FormState);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3" noValidate>
+      <input type="hidden" name="classId" value={classId} />
+      <div className="min-w-56 flex-1">
+        <Field idPrefix="quiz" label="عنوان اختبار جديد" name="title" required state={state} placeholder="مثال: اختبار الدوال الأسية" />
+      </div>
+      <SubmitButton pendingText="جارٍ الإنشاء…">أنشئ الاختبار</SubmitButton>
+      <div className="w-full"><FormMessage state={state} /></div>
+    </form>
+  );
+}
+
+const CHOICE_LABELS = ["أ", "ب", "ج", "د", "هـ", "و"];
+
+export function QuestionForm({ quizId }: { quizId: string }) {
+  const [state, action] = useActionState(addQuestion, null as FormState);
+  const [extra, setExtra] = useState(false);
+  const v = state?.success ? undefined : state?.values;
+  const count = extra ? 6 : 4;
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <input type="hidden" name="quizId" value={quizId} />
+      <FormMessage state={state} />
+      <div className="space-y-1.5">
+        <label htmlFor="q-prompt" className="block text-sm font-medium">نص السؤال</label>
+        <textarea id="q-prompt" name="prompt" rows={3} className="field" defaultValue={v?.prompt}
+          aria-invalid={state?.fields?.prompt ? true : undefined} aria-describedby={state?.fields?.prompt ? "q-prompt-err" : undefined} />
+        {state?.fields?.prompt ? <p id="q-prompt-err" className="text-sm text-pen">{state.fields.prompt}</p> : null}
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="mb-1 text-sm font-medium">الاختيارات: اكتبها، ثم علّم الإجابة الصحيحة</legend>
+        {Array.from({ length: count }, (_, i) => (
+          <div key={i} className="flex items-center gap-3">
+            <input type="radio" name="correct" value={i} id={`q-correct${i}`} defaultChecked={v?.correct === String(i)}
+              className="h-5 w-5 shrink-0 accent-[var(--marker)]" aria-label={`الاختيار ${CHOICE_LABELS[i]} هو الصحيح`} />
+            <label htmlFor={`q-choice${i}`} className="w-6 shrink-0 text-center text-ink-soft">{CHOICE_LABELS[i]}</label>
+            <input id={`q-choice${i}`} name={`choice${i}`} className="field" defaultValue={v?.[`choice${i}`]} maxLength={300} />
+          </div>
+        ))}
+        {state?.fields?.choices ? <p className="text-sm text-pen">{state.fields.choices}</p> : null}
+        {state?.fields?.correct ? <p className="text-sm text-pen">{state.fields.correct}</p> : null}
+        {!extra ? (
+          <button type="button" className="text-sm text-ink-soft underline" onClick={() => setExtra(true)}>+ اختياران إضافيان</button>
+        ) : null}
+      </fieldset>
+      <SubmitButton pendingText="جارٍ الإضافة…">أضف السؤال</SubmitButton>
+    </form>
+  );
+}
+
+export function PublishQuizForm({ quizId, published }: { quizId: string; published: boolean }) {
+  const [state, action] = useActionState(setQuizPublished, null as FormState);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="quizId" value={quizId} />
+      <input type="hidden" name="publish" value={published ? "0" : "1"} />
+      <FormMessage state={state} />
+      <SubmitButton pendingText="…">{published ? "أخفِ الاختبار عن الطلاب" : "انشر الاختبار للطلاب"}</SubmitButton>
     </form>
   );
 }

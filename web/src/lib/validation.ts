@@ -127,3 +127,22 @@ export const liveSessionSchema = z.object({
     .max(500, "الرابط طويل جدًا")
     .regex(MEETING_URL_RE, "ضع رابط Google Meet أو Jitsi أو Zoom أو Teams يبدأ بـ https://"),
 });
+
+// QCM
+export const quizTitleSchema = trimmed(2, 200, "عنوان الاختبار حرفان على الأقل", "عنوان الاختبار طويل جدًا");
+
+export const questionSchema = z
+  .object({
+    prompt: z.string().trim().min(1, "اكتب نص السؤال").max(2000, "السؤال طويل جدًا"),
+    choices: z.array(z.string().trim().max(300, "الاختيار طويل جدًا")),
+    // "" (no radio checked) must not become 0
+    correct: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number("اختر الإجابة الصحيحة").int("اختر الإجابة الصحيحة")),
+  })
+  .transform((v, ctx) => {
+    // keep the filled choices, and move the "correct" index with them
+    const filled = v.choices.map((c, i) => ({ c, i })).filter((x) => x.c.length > 0);
+    const correct = filled.findIndex((x) => x.i === v.correct);
+    if (filled.length < 2) ctx.addIssue({ code: "custom", path: ["choices"], message: "اكتب اختيارين على الأقل" });
+    else if (correct < 0) ctx.addIssue({ code: "custom", path: ["correct"], message: "اختر الإجابة الصحيحة من بين الاختيارات المكتوبة" });
+    return { prompt: v.prompt, choices: filled.map((x) => x.c), correct };
+  });

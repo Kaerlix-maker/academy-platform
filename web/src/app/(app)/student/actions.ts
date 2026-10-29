@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
@@ -173,4 +174,28 @@ export async function submitPayment(input: {
   }
   revalidatePath(`/student/classes/${classId}`);
   return { success: "وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة، وتبقى دروسك مفتوحة أثناء المراجعة." };
+}
+
+export async function submitQuiz(_: FormState, formData: FormData): Promise<FormState> {
+  await requireStudent();
+  const quizId = z.uuid().safeParse(formData.get("quizId")).data;
+  const count = Number(formData.get("count"));
+  if (!quizId || !Number.isInteger(count) || count < 1 || count > 100) return { error: "الاختبار غير موجود." };
+  const answers: number[] = [];
+  const values: Record<string, string> = {};
+  for (let i = 0; i < count; i++) {
+    const a = Number(formData.get(`a${i}`) ?? NaN);
+    answers.push(Number.isInteger(a) && a >= 0 && a < 6 ? a : -1);
+    if (answers[i] >= 0) values[`a${i}`] = String(answers[i]);
+  }
+  const missing = answers.findIndex((a) => a < 0);
+  if (missing >= 0) return { error: `أجب على كل الأسئلة قبل التسليم (السؤال ${missing + 1} بلا إجابة).`, values };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_quiz", { p_quiz: quizId, p_answers: answers });
+  if (error) {
+    console.error("submitQuiz", error.code, error.message);
+    return { error: toArabicError(error), values };
+  }
+  redirect(`/student/quizzes/${quizId}`);
 }

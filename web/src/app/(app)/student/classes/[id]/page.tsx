@@ -55,6 +55,14 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           .gte("starts_at", sessionsWindowStart())
           .order("starts_at")
       : { data: [] };
+  const { data: quizzes } =
+    access === "open"
+      ? await supabase
+          .from("quizzes")
+          .select("id, title, quiz_attempts(student_id, score, total)")
+          .eq("class_id", id)
+          .order("created_at", { ascending: false })
+      : { data: [] };
   const now = new Date();
 
   // Subscription: this student's payments for this class, and where to pay.
@@ -154,6 +162,29 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
                       <span className="block text-xs text-ink-soft">{a.due_at ? `آخر أجل: ${formatAlgiers(a.due_at)}` : "بلا موعد نهائي"}</span>
                     </span>
                     <span dir={mine?.graded_at ? "ltr" : undefined} className={`chip shrink-0 ${status.cls}`}>{status.text}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {access === "open" && (quizzes ?? []).length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg">اختبارات QCM</h2>
+          <ul className="space-y-3">
+            {(quizzes ?? []).map((q) => {
+              const mine = ((q.quiz_attempts as unknown as { student_id: string; score: number; total: number }[]) ?? []).find((x) => x.student_id === user.id);
+              return (
+                <li key={q.id}>
+                  <Link href={`/student/quizzes/${q.id}`} className="glass flex items-center justify-between gap-3 rounded-2xl p-4 transition-colors hover:bg-white/10">
+                    <span className="truncate font-medium">{q.title}</span>
+                    {mine ? (
+                      <span dir="ltr" className="chip shrink-0 text-board-strong">{mine.score} / {mine.total}</span>
+                    ) : (
+                      <span className="chip shrink-0 text-marker">لم تُجب بعد</span>
+                    )}
                   </Link>
                 </li>
               );

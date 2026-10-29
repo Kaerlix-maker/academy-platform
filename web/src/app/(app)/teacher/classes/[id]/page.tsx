@@ -6,7 +6,7 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ConfirmButton } from "@/components/confirm-button";
 import { deleteLiveSession, removeStudent } from "../../actions";
-import { NewAssignmentForm, NewLessonForm, NewLiveSessionForm } from "../../forms";
+import { NewAssignmentForm, NewLessonForm, NewLiveSessionForm, NewQuizForm } from "../../forms";
 import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/components/live-sessions";
 import { formatAlgiers } from "@/lib/time";
 
@@ -30,6 +30,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     { data: members, error: membersError },
     { data: assignments, error: assignmentsError },
     { data: sessions, error: sessionsError },
+    { data: quizzes, error: quizzesError },
   ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
@@ -54,10 +55,15 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       .eq("class_id", id)
       .gte("starts_at", sessionsWindowStart())
       .order("starts_at"),
+    supabase
+      .from("quizzes")
+      .select("id, title, is_published, quiz_questions(count), quiz_attempts(count)")
+      .eq("class_id", id)
+      .order("created_at", { ascending: false }),
   ]);
   if (!cls) notFound();
-  if (lessonsError || membersError || assignmentsError || sessionsError)
-    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message, sessionsError?.message);
+  if (lessonsError || membersError || assignmentsError || sessionsError || quizzesError)
+    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message, sessionsError?.message, quizzesError?.message);
   const roster = (members ?? []) as unknown as Member[];
 
   return (
@@ -74,7 +80,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
         <div className="ticket px-4 py-2 text-xl font-bold">{cls.join_code.slice(0, 4)}-{cls.join_code.slice(4)}</div>
       </section>
 
-      {lessonsError || membersError || assignmentsError || sessionsError ? (
+      {lessonsError || membersError || assignmentsError || sessionsError || quizzesError ? (
         <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل بعض البيانات. حدّث الصفحة.</p>
       ) : null}
 
@@ -162,6 +168,32 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
             <summary className="cursor-pointer font-medium">واجب جديد</summary>
             <div className="mt-4"><NewAssignmentForm classId={cls.id} /></div>
           </details>
+        </section>
+
+        <section className="glass space-y-5 rounded-3xl p-6 xl:col-span-2">
+          <h2 className="text-lg font-semibold">اختبارات QCM</h2>
+          {(quizzes ?? []).length === 0 ? (
+            <p className="text-ink-soft">لا اختبارات بعد. أنشئ اختبارًا وأضف أسئلته، والتصحيح تلقائي.</p>
+          ) : (
+            <ul className="grid gap-2 md:grid-cols-2">
+              {(quizzes ?? []).map((q) => {
+                const nQ = (q.quiz_questions as unknown as { count: number }[])?.[0]?.count ?? 0;
+                const nA = (q.quiz_attempts as unknown as { count: number }[])?.[0]?.count ?? 0;
+                return (
+                  <li key={q.id}>
+                    <Link href={`/teacher/quizzes/${q.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-4 transition-colors hover:bg-white/5">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{q.title}</span>
+                        <span className="block text-xs text-ink-soft">{nQ} سؤال · {nA} إجابة</span>
+                      </span>
+                      <span className={`chip shrink-0 ${q.is_published ? "text-board-strong" : "text-ink-soft"}`}>{q.is_published ? "منشور" : "مسودة"}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="border-t border-white/10 pt-5"><NewQuizForm classId={cls.id} /></div>
         </section>
 
         <section className="glass space-y-4 rounded-3xl p-6">
