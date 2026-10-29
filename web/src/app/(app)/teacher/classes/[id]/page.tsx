@@ -6,7 +6,8 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ConfirmButton } from "@/components/confirm-button";
 import { deleteLiveSession, removeStudent } from "../../actions";
-import { NewAssignmentForm, NewLessonForm, NewLiveSessionForm, NewQuizForm } from "../../forms";
+import { NewAssignmentForm, NewBankItemForm, NewLessonForm, NewLiveSessionForm, NewQuizForm } from "../../forms";
+import { BankList, type BankRow } from "@/components/bank-list";
 import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/components/live-sessions";
 import { formatAlgiers } from "@/lib/time";
 
@@ -31,6 +32,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     { data: assignments, error: assignmentsError },
     { data: sessions, error: sessionsError },
     { data: quizzes, error: quizzesError },
+    { data: bank, error: bankError },
   ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
@@ -60,10 +62,14 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       .select("id, title, is_published, quiz_questions(count), quiz_attempts(count)")
       .eq("class_id", id)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("bank_items")
+      .select("id, kind, chapter, title, exam_year, statement_path, solution_path, solution_visible, is_published")
+      .eq("class_id", id),
   ]);
   if (!cls) notFound();
-  if (lessonsError || membersError || assignmentsError || sessionsError || quizzesError)
-    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message, sessionsError?.message, quizzesError?.message);
+  if (lessonsError || membersError || assignmentsError || sessionsError || quizzesError || bankError)
+    console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message, sessionsError?.message, quizzesError?.message, bankError?.message);
   const roster = (members ?? []) as unknown as Member[];
 
   return (
@@ -80,7 +86,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
         <div className="ticket px-4 py-2 text-xl font-bold">{cls.join_code.slice(0, 4)}-{cls.join_code.slice(4)}</div>
       </section>
 
-      {lessonsError || membersError || assignmentsError || sessionsError || quizzesError ? (
+      {lessonsError || membersError || assignmentsError || sessionsError || quizzesError || bankError ? (
         <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل بعض البيانات. حدّث الصفحة.</p>
       ) : null}
 
@@ -167,6 +173,21 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           <details className="border-t border-white/10 pt-5">
             <summary className="cursor-pointer font-medium">واجب جديد</summary>
             <div className="mt-4"><NewAssignmentForm classId={cls.id} /></div>
+          </details>
+        </section>
+
+        <section className="glass space-y-5 rounded-3xl p-6 xl:col-span-2">
+          <h2 className="text-lg font-semibold">بنك التمارين والمواضيع</h2>
+          {(bank ?? []).length === 0 ? (
+            <p className="text-ink-soft">البنك فارغ. أضف تمارين ومواضيع امتحانات مع حلولها، مرتبة حسب الفصول.</p>
+          ) : (
+            <BankList rows={(bank ?? []) as BankRow[]} mode="teacher" />
+          )}
+          <details className="border-t border-white/10 pt-5">
+            <summary className="cursor-pointer font-medium">أضف تمرينًا أو موضوعًا</summary>
+            <div className="mt-4">
+              <NewBankItemForm classId={cls.id} chapters={[...new Set((bank ?? []).map((b) => b.chapter).filter(Boolean))]} />
+            </div>
           </details>
         </section>
 

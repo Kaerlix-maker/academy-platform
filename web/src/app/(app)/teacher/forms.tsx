@@ -9,6 +9,10 @@ import {
   createLesson,
   createLiveSession,
   createQuiz,
+  createBankItem,
+  updateBankItem,
+  recordBankFile,
+  setBankFlag,
   addQuestion,
   setQuizPublished,
   gradeSubmission,
@@ -435,6 +439,114 @@ export function PublishQuizForm({ quizId, published }: { quizId: string; publish
       <input type="hidden" name="publish" value={published ? "0" : "1"} />
       <FormMessage state={state} />
       <SubmitButton pendingText="…">{published ? "أخفِ الاختبار عن الطلاب" : "انشر الاختبار للطلاب"}</SubmitButton>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------ exercise bank
+
+type BankInput = { title: string; kind: string; chapter: string; exam_year: number | null };
+
+function BankFields({ state, item, chapters }: { state: FormState; item?: BankInput; chapters: string[] }) {
+  const v = state?.values;
+  const kind = v?.kind ?? item?.kind ?? "exercise";
+  return (
+    <>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field idPrefix="bank" label="العنوان" name="title" required state={state} defaultValue={v?.title ?? item?.title ?? ""} placeholder="مثال: تمرين 3 حول النهايات" />
+        <div className="space-y-1.5">
+          <label htmlFor="bank-kind" className="block text-sm font-medium">النوع</label>
+          <select id="bank-kind" name="kind" className="field" defaultValue={kind}>
+            <option value="exercise">تمرين</option>
+            <option value="exam">موضوع امتحان</option>
+          </select>
+        </div>
+        <Field idPrefix="bank" label="الفصل" name="chapter" state={state} defaultValue={v?.chapter ?? item?.chapter ?? ""} list="bank-chapters"
+          placeholder="مثال: الدوال الأسية" hint="العناصر تُرتَّب للطلاب حسب الفصل." />
+        <Field idPrefix="bank" label="السنة (للمواضيع، اختياري)" name="examYear" inputMode="numeric" dir="ltr" state={state}
+          defaultValue={v?.examYear ?? (item?.exam_year ? String(item.exam_year) : "")} placeholder="2023" />
+      </div>
+      <datalist id="bank-chapters">{chapters.map((c) => <option key={c} value={c} />)}</datalist>
+    </>
+  );
+}
+
+export function NewBankItemForm({ classId, chapters }: { classId: string; chapters: string[] }) {
+  const [state, action] = useActionState(createBankItem, null as FormState);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <input type="hidden" name="classId" value={classId} />
+      <FormMessage state={state} />
+      <BankFields state={state} chapters={chapters} />
+      <SubmitButton pendingText="جارٍ الإنشاء…">أضف إلى البنك</SubmitButton>
+    </form>
+  );
+}
+
+export function BankItemEditor({ itemId, item, chapters }: { itemId: string; item: BankInput; chapters: string[] }) {
+  const [state, action] = useActionState(updateBankItem, null as FormState);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <input type="hidden" name="itemId" value={itemId} />
+      <FormMessage state={state} />
+      <BankFields state={state} item={item} chapters={chapters} />
+      <SubmitButton pendingText="جارٍ الحفظ…">احفظ المعلومات</SubmitButton>
+    </form>
+  );
+}
+
+export function BankFileUpload({ itemId, classId, which, hasFile }: { itemId: string; classId: string; which: "statement" | "solution"; hasFile: boolean }) {
+  const [status, setStatus] = useState<FormState>(null);
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const label = which === "statement" ? "نص التمرين" : "الحل";
+
+  async function onChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.type !== "application/pdf" || file.size > 10 * 1024 * 1024) {
+      setStatus({ error: "الملف يجب أن يكون PDF حتى 10 ميغابايت." });
+      e.target.value = "";
+      return;
+    }
+    setBusy(true);
+    setStatus(null);
+    const { error } = await createClient()
+      .storage.from("bank-files")
+      .upload(`${classId}/${itemId}/${which}.pdf`, file, { contentType: "application/pdf", upsert: true });
+    if (error) {
+      setBusy(false);
+      setStatus({ error: "تعذّر رفع الملف. تحقق من الإنترنت وأعد المحاولة." });
+      return;
+    }
+    const result = await recordBankFile({ itemId, which });
+    setBusy(false);
+    setStatus(result);
+    if (input.current) input.current.value = "";
+  }
+
+  return (
+    <div className="space-y-2">
+      <FormMessage state={status} />
+      <label className={`btn btn-quiet cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`}>
+        <FileUp aria-hidden className="h-4 w-4" />
+        {busy ? "جارٍ الرفع…" : hasFile ? `استبدل ${label}` : `ارفع ${label} (PDF)`}
+        <input ref={input} type="file" accept="application/pdf,.pdf" className="sr-only" onChange={onChange} disabled={busy}
+          aria-label={`ملف ${label}`} />
+      </label>
+    </div>
+  );
+}
+
+export function BankFlagForm({ itemId, flag, on, labels }: { itemId: string; flag: "is_published" | "solution_visible"; on: boolean; labels: [string, string] }) {
+  const [state, action] = useActionState(setBankFlag, null as FormState);
+  return (
+    <form action={action} className="space-y-2">
+      <input type="hidden" name="itemId" value={itemId} />
+      <input type="hidden" name="flag" value={flag} />
+      <input type="hidden" name="value" value={on ? "0" : "1"} />
+      <FormMessage state={state} />
+      <SubmitButton pendingText="…">{on ? labels[1] : labels[0]}</SubmitButton>
     </form>
   );
 }

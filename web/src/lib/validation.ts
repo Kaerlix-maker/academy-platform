@@ -146,3 +146,14 @@ export const questionSchema = z
     else if (correct < 0) ctx.addIssue({ code: "custom", path: ["correct"], message: "اختر الإجابة الصحيحة من بين الاختيارات المكتوبة" });
     return { prompt: v.prompt, choices: filled.map((x) => x.c), correct };
   });
+
+// Exercise bank
+export const bankItemSchema = z.object({
+  title: trimmed(2, 200, "العنوان حرفان على الأقل", "العنوان طويل جدًا"),
+  kind: z.enum(["exercise", "exam"], "اختر النوع"),
+  chapter: z.string().trim().max(120, "اسم الفصل طويل جدًا"),
+  examYear: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || (/^\d{4}$/.test(v) && Number(v) >= 1990 && Number(v) <= 2100), "السنة بأربعة أرقام، مثل 2023"),
+});

@@ -7,7 +7,7 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
 import { ALLOWED_FILE_TYPES, MAX_FILE_BYTES } from "@/lib/media";
-import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, liveSessionSchema, questionSchema, quizTitleSchema, schoolCodeSchema } from "@/lib/validation";
+import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, liveSessionSchema, bankItemSchema, questionSchema, quizTitleSchema, schoolCodeSchema } from "@/lib/validation";
 import { algiersLocalToIso } from "@/lib/time";
 import type { FormState } from "@/components/form";
 
@@ -547,6 +547,133 @@ export async function deleteQuiz(formData: FormData) {
   const { error } = await supabase.from("quizzes").delete().eq("id", quizId);
   if (error) {
     console.error("deleteQuiz", error.message);
+    return;
+  }
+  redirect(`/teacher/classes/${classId}`);
+}
+
+// ------------------------------------------------------------ exercise bank
+
+function readBankItem(formData: FormData) {
+  return {
+    title: String(formData.get("title") ?? ""),
+    kind: String(formData.get("kind") ?? "exercise"),
+    chapter: String(formData.get("chapter") ?? ""),
+    examYear: String(formData.get("examYear") ?? ""),
+  };
+}
+
+export async function createBankItem(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const raw = readBankItem(formData);
+  if (!classId) return { error: "القسم غير موجود.", values: raw };
+  const parsed = bankItemSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values: raw };
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("bank_items")
+    .insert({
+      class_id: classId,
+      title: parsed.data.title,
+      kind: parsed.data.kind,
+      chapter: parsed.data.chapter,
+      exam_year: parsed.data.examYear ? Number(parsed.data.examYear) : null,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    console.error("createBankItem", error.code, error.message);
+    return { error: toArabicError(error), values: raw };
+  }
+  redirect(`/teacher/bank/${data.id}`);
+}
+
+export async function updateBankItem(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const itemId = id(formData.get("itemId"));
+  const raw = readBankItem(formData);
+  if (!itemId) return { error: "العنصر غير موجود.", values: raw };
+  const parsed = bankItemSchema.safeParse(raw);
+  if (!parsed.success) return { fields: fieldErrors(parsed.error), values: raw };
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("bank_items")
+    .update({
+      title: parsed.data.title,
+      kind: parsed.data.kind,
+      chapter: parsed.data.chapter,
+      exam_year: parsed.data.examYear ? Number(parsed.data.examYear) : null,
+    })
+    .eq("id", itemId);
+  if (error) {
+    console.error("updateBankItem", error.code, error.message);
+    return { error: toArabicError(error), values: raw };
+  }
+  revalidatePath(`/teacher/bank/${itemId}`);
+  return { success: "حُفظت المعلومات." };
+}
+
+// Called after the browser uploaded <class>/<item>/<which>.pdf to the bucket.
+export async function recordBankFile(input: { itemId: string; which: "statement" | "solution" }): Promise<FormState> {
+  await requireTeacher();
+  const itemId = id(input.itemId);
+  if (!itemId || (input.which !== "statement" && input.which !== "solution")) return { error: "العنصر غير موجود." };
+  const supabase = await createClient();
+  const { data: item } = await supabase.from("bank_items").select("id, class_id").eq("id", itemId).maybeSingle();
+  if (!item) return { error: "ليست لديك صلاحية على هذا العنصر." };
+  const path = `${item.class_id}/${item.id}/${input.which}.pdf`;
+  const bucket = supabase.storage.from("bank-files");
+  const { data: info, error: infoError } = await bucket.info(path);
+  if (infoError || !info) {
+    console.error("recordBankFile info", infoError?.message);
+    return { error: "لم يكتمل رفع الملف. أعد المحاولة." };
+  }
+  const size = Number(info.size ?? info.metadata?.size ?? 0);
+  const type = String(info.contentType ?? info.metadata?.mimetype ?? "");
+  if (type !== "application/pdf" || size <= 0 || size > MAX_FILE_BYTES) {
+    await bucket.remove([path]);
+    return { error: "الملف مرفوض: يجب أن يكون PDF حتى 10 ميغابايت." };
+  }
+  const { error } = await supabase
+    .from("bank_items")
+    .update(input.which === "statement" ? { statement_path: path } : { solution_path: path })
+    .eq("id", itemId);
+  if (error) {
+    console.error("recordBankFile", error.code, error.message);
+    return { error: toArabicError(error) };
+  }
+  revalidatePath(`/teacher/bank/${itemId}`);
+  return { success: input.which === "statement" ? "رُفع نص التمرين." : "رُفع الحل." };
+}
+
+export async function setBankFlag(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const itemId = id(formData.get("itemId"));
+  const flag = String(formData.get("flag"));
+  const on = formData.get("value") === "1";
+  if (!itemId || (flag !== "is_published" && flag !== "solution_visible")) return { error: "العنصر غير موجود." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("bank_items").update({ [flag]: on }).eq("id", itemId);
+  if (error) {
+    console.error("setBankFlag", error.code, error.message);
+    return { error: /bank_items_check|statement_path/.test(error.message) ? "ارفع نص التمرين (PDF) أولًا ثم انشره." : toArabicError(error) };
+  }
+  revalidatePath(`/teacher/bank/${itemId}`);
+  const msg = flag === "is_published" ? (on ? "نُشر. يراه طلاب القسم الآن." : "أُخفي عن الطلاب.") : on ? "الحل ظاهر للطلاب الآن." : "الحل مخفي عن الطلاب.";
+  return { success: msg };
+}
+
+export async function deleteBankItem(formData: FormData) {
+  await requireTeacher();
+  const itemId = id(formData.get("itemId"));
+  const classId = id(formData.get("classId"));
+  if (!itemId || !classId) return;
+  const supabase = await createClient();
+  await supabase.storage.from("bank-files").remove([`${classId}/${itemId}/statement.pdf`, `${classId}/${itemId}/solution.pdf`]);
+  const { error } = await supabase.from("bank_items").delete().eq("id", itemId);
+  if (error) {
+    console.error("deleteBankItem", error.message);
     return;
   }
   redirect(`/teacher/classes/${classId}`);

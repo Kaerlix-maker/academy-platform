@@ -8,6 +8,7 @@ import { formatPeriod, nextPeriod, periodOf, STATUS_LABEL, type PaymentStatus } 
 import { PayForm } from "./pay-form";
 import { createClient } from "@/lib/supabase/server";
 import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/components/live-sessions";
+import { BankList, type BankRow } from "@/components/bank-list";
 
 export const metadata: Metadata = { title: "دروس القسم" };
 
@@ -28,45 +29,40 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
   const academy = (cls.academies as unknown as { name: string } | null)?.name;
   const teacher = (cls.teacher as unknown as { full_name: string } | null)?.full_name;
 
-  const { data: lessons, error } =
-    access === "open"
-      ? await supabase
-          .from("lessons")
-          .select("id, title, video_url, lesson_files(count)")
-          .eq("class_id", id)
-          .order("position")
-      : { data: [], error: null };
-  if (error) console.error("student class", error.message);
-
-  const { data: assignments } =
-    access === "open"
-      ? await supabase
+  // Everything for the page in one round trip. Locked students only get the
+  // subscription data (the database would return nothing else anyway).
+  const open = access === "open";
+  const none = Promise.resolve({ data: [] as never[], error: null });
+  const [
+    { data: lessons, error },
+    { data: assignments },
+    { data: sessions },
+    { data: quizzes },
+    { data: bank },
+    { data: payments },
+    { data: settings },
+  ] = await Promise.all([
+    open ? supabase.from("lessons").select("id, title, video_url, lesson_files(count)").eq("class_id", id).order("position") : none,
+    open
+      ? supabase
           .from("assignments")
           .select("id, title, due_at, max_score, submissions(student_id, score, graded_at, content, submission_files(count))")
           .eq("class_id", id)
           .order("created_at", { ascending: false })
-      : { data: [] };
-  const { data: sessions } =
-    access === "open"
-      ? await supabase
+      : none,
+    open
+      ? supabase
           .from("live_sessions")
           .select("id, title, starts_at, duration_min, meeting_url")
           .eq("class_id", id)
           .gte("starts_at", sessionsWindowStart())
           .order("starts_at")
-      : { data: [] };
-  const { data: quizzes } =
-    access === "open"
-      ? await supabase
-          .from("quizzes")
-          .select("id, title, quiz_attempts(student_id, score, total)")
-          .eq("class_id", id)
-          .order("created_at", { ascending: false })
-      : { data: [] };
-  const now = new Date();
-
-  // Subscription: this student's payments for this class, and where to pay.
-  const [{ data: payments }, { data: settings }] = await Promise.all([
+      : none,
+    open ? supabase.from("quizzes").select("id, title, quiz_attempts(student_id, score, total)").eq("class_id", id).order("created_at", { ascending: false }) : none,
+    open
+      ? supabase.from("bank_items").select("id, kind, chapter, title, exam_year, statement_path, solution_path, solution_visible, is_published").eq("class_id", id)
+      : none,
+    // Subscription: this student's payments for this class, and where to pay.
     supabase
       .from("payments")
       .select("id, period_month, amount_dzd, status, rejection_reason, submitted_at")
@@ -75,6 +71,8 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
       .order("submitted_at", { ascending: false }),
     supabase.from("platform_settings").select("payee_name, baridimob_rip, ccp_account").maybeSingle(),
   ]);
+  if (error) console.error("student class", error.message);
+  const now = new Date();
   const thisMonth = periodOf(now);
   const months = [thisMonth, nextPeriod(thisMonth)];
   const live = new Set(
@@ -190,6 +188,13 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
               );
             })}
           </ul>
+        </section>
+      ) : null}
+
+      {access === "open" && (bank ?? []).length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg">بنك التمارين والمواضيع</h2>
+          <BankList rows={(bank ?? []) as BankRow[]} mode="student" />
         </section>
       ) : null}
 
