@@ -70,6 +70,11 @@ test("teacher schedules a live lesson; only the enrolled student sees its link",
   await expect(srow.getByRole("link", { name: "ادخل الحصة" })).toHaveAttribute("href", url);
   await expect(srow.getByRole("link", { name: "ادخل الحصة" })).toHaveAttribute("rel", /noopener/);
   await expect(srow.getByRole("button", { name: "حذف" })).toHaveCount(0);
+  // the unified schedule shows it under "today" with a join button
+  await page.getByRole("link", { name: "جدولي" }).last().click();
+  await page.waitForURL(/\/student\/schedule$/);
+  const today = page.locator("section", { has: page.getByRole("heading", { name: "اليوم" }) });
+  await expect(today.locator("li", { hasText: title }).getByRole("link", { name: /ادخل/ })).toHaveAttribute("href", url);
   await logout(page);
 
   // --- teacher deletes it

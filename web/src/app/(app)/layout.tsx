@@ -8,6 +8,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const items = [
     { href: home, label: user.accountType === "teacher" ? "أكاديميتي" : "أقسامي", icon: "grid" as const },
     ...(user.accountType === "teacher" ? [{ href: "/teacher/earnings", label: "مداخيلي", icon: "wallet" as const }] : []),
+    ...(user.accountType === "student" && !user.isAdmin ? [{ href: "/student/schedule", label: "جدولي", icon: "calendar" as const }] : []),
     ...(user.isAdmin ? [{ href: "/admin", label: "الإدارة", icon: "shield" as const }] : []),
   ];
 

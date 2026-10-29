@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, LogOut, ShieldCheck, Wallet } from "lucide-react";
+import { CalendarDays, LayoutGrid, LogOut, ShieldCheck, Wallet } from "lucide-react";
 import { signOut } from "../(auth)/actions";
 
-type Item = { href: string; label: string; icon: "grid" | "shield" | "wallet" };
+type Item = { href: string; label: string; icon: "grid" | "shield" | "wallet" | "calendar" };
 
-const ICONS = { grid: LayoutGrid, shield: ShieldCheck, wallet: Wallet };
+const ICONS = { grid: LayoutGrid, shield: ShieldCheck, wallet: Wallet, calendar: CalendarDays };
 
 // The most specific matching link is the active one (/teacher/earnings beats /teacher).
 function activeHref(items: Item[], path: string) {
