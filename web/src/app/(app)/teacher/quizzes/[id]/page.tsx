@@ -83,10 +83,10 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
           {locked ? (
             <p className="rounded-2xl bg-white/5 p-4 text-sm text-ink-soft">أجاب طلاب على هذا الاختبار، فأُقفلت أسئلته حتى تبقى العلامات عادلة.</p>
           ) : (
-            <details className="border-t border-white/10 pt-5" open={(questions ?? []).length === 0}>
-              <summary className="cursor-pointer font-medium">سؤال جديد</summary>
-              <div className="mt-4"><QuestionForm quizId={quiz.id} /></div>
-            </details>
+            <div className="space-y-4 border-t border-white/10 pt-5">
+              <h3 className="font-medium">سؤال جديد</h3>
+              <QuestionForm quizId={quiz.id} />
+            </div>
           )}
         </section>
 
