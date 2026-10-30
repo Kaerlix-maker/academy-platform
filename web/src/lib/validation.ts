@@ -134,6 +134,7 @@ export const quizTitleSchema = trimmed(2, 200, "عنوان الاختبار حر
 export const questionSchema = z
   .object({
     prompt: z.string().trim().min(1, "اكتب نص السؤال").max(2000, "السؤال طويل جدًا"),
+    chapter: z.string().trim().max(120, "اسم الفصل طويل جدًا").optional().default(""),
     choices: z.array(z.string().trim().max(300, "الاختيار طويل جدًا")),
     // "" (no radio checked) must not become 0
     correct: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number("اختر الإجابة الصحيحة").int("اختر الإجابة الصحيحة")),
@@ -144,7 +145,7 @@ export const questionSchema = z
     const correct = filled.findIndex((x) => x.i === v.correct);
     if (filled.length < 2) ctx.addIssue({ code: "custom", path: ["choices"], message: "اكتب اختيارين على الأقل" });
     else if (correct < 0) ctx.addIssue({ code: "custom", path: ["correct"], message: "اختر الإجابة الصحيحة من بين الاختيارات المكتوبة" });
-    return { prompt: v.prompt, choices: filled.map((x) => x.c), correct };
+    return { prompt: v.prompt, chapter: v.chapter, choices: filled.map((x) => x.c), correct };
   });
 
 // Exercise bank

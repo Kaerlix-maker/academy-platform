@@ -21,6 +21,8 @@ type Report = {
   }[];
 };
 
+type Mastery = { class_id: string; chapter: string; accuracy: number; answered: number };
+
 const dzd = new Intl.NumberFormat("ar-DZ");
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0);
 
@@ -39,9 +41,12 @@ export default async function ParentHome() {
   const children = (links ?? []) as { other_id: string; full_name: string }[];
   const reports = await Promise.all(
     children.map(async (c) => {
-      const { data, error } = await supabase.rpc("parent_child_report", { p_student: c.other_id });
+      const [{ data, error }, { data: mastery }] = await Promise.all([
+        supabase.rpc("parent_child_report", { p_student: c.other_id }),
+        supabase.rpc("parent_child_mastery", { p_student: c.other_id }),
+      ]);
       if (error) console.error("parent report", error.message);
-      return data as Report | null;
+      return data ? { ...(data as Report), mastery: (mastery ?? []) as Mastery[] } : null;
     }),
   );
 
@@ -113,6 +118,23 @@ export default async function ParentHome() {
                             <dd>{c.quizzes.filter((q) => q.done).length} من {c.quizzes.length} منجزة</dd>
                           </div>
                         </dl>
+
+                        {(() => {
+                          const ms = r.mastery.filter((m) => m.class_id === c.class_id);
+                          const strong = ms.filter((m) => m.accuracy >= 70);
+                          const weak = ms.filter((m) => m.accuracy < 50);
+                          if (!strong.length && !weak.length) return null;
+                          return (
+                            <div className="space-y-2 text-sm">
+                              {strong.length ? (
+                                <p><span className="text-board-strong">نقاط القوة: </span>{strong.map((m) => `${m.chapter} (${m.accuracy}%)`).join("، ")}</p>
+                              ) : null}
+                              {weak.length ? (
+                                <p><span className="text-pen">يحتاج مراجعة: </span>{weak.map((m) => `${m.chapter} (${m.accuracy}%)`).join("، ")}</p>
+                              ) : null}
+                            </div>
+                          );
+                        })()}
 
                         {c.quizzes.some((q) => q.done) || graded.length ? (
                           <details>

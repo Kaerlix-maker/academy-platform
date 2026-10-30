@@ -25,7 +25,7 @@ export default async function SchedulePage() {
       .gte("starts_at", since).lt("starts_at", until).order("starts_at"),
     supabase.from("assignments").select("id, title, due_at, classes(name), submissions(student_id, content, submission_files(count))")
       .gte("due_at", weekAgo).lt("due_at", until).order("due_at"),
-    supabase.from("quizzes").select("id, title, classes(name), quiz_attempts(student_id)").order("created_at", { ascending: false }),
+    supabase.from("quizzes").select("id, title, classes(name), quiz_attempts(student_id)").eq("kind", "exam").order("created_at", { ascending: false }),
   ]);
 
   const live = upcomingSessions((sessions ?? []) as unknown as LiveSession[]);

@@ -223,3 +223,22 @@ export async function removeParent(formData: FormData) {
   if (error) console.error("removeParent", error.message);
   revalidatePath("/student");
 }
+
+// ------------------------------------------------------------ adaptive practice
+
+export type PracticeResult = { question_id: string; chosen: number; correct_index: number; ok: boolean }[];
+
+export async function submitPractice(input: { classId: string; answers: { q: string; a: number }[] }): Promise<{ results: PracticeResult } | { error: string }> {
+  await requireStudent();
+  const classId = z.uuid().safeParse(input.classId).data;
+  const answers = z.array(z.object({ q: z.uuid(), a: z.number().int().min(0).max(5) })).min(1).max(20).safeParse(input.answers).data;
+  if (!classId || !answers) return { error: "أجب على كل الأسئلة قبل التصحيح." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("submit_practice", { p_class: classId, p_answers: answers });
+  if (error) {
+    console.error("submitPractice", error.code, error.message);
+    return { error: toArabicError(error) };
+  }
+  revalidatePath(`/student/classes/${classId}`);
+  return { results: (data ?? []) as PracticeResult };
+}

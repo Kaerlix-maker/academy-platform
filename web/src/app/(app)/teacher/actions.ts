@@ -471,11 +471,12 @@ export async function createQuiz(_: FormState, formData: FormData): Promise<Form
   await requireTeacher();
   const classId = id(formData.get("classId"));
   const title = String(formData.get("title") ?? "");
+  const kind = formData.get("kind") === "practice" ? "practice" : "exam";
   if (!classId) return { error: "القسم غير موجود.", values: { title } };
   const parsed = quizTitleSchema.safeParse(title);
   if (!parsed.success) return { fields: { title: parsed.error.issues[0].message }, values: { title } };
   const supabase = await createClient();
-  const { data, error } = await supabase.from("quizzes").insert({ class_id: classId, title: parsed.data }).select("id").single();
+  const { data, error } = await supabase.from("quizzes").insert({ class_id: classId, title: parsed.data, kind }).select("id").single();
   if (error) {
     console.error("createQuiz", error.code, error.message);
     return { error: toArabicError(error), values: { title } };
@@ -487,8 +488,8 @@ export async function addQuestion(_: FormState, formData: FormData): Promise<For
   await requireTeacher();
   const quizId = id(formData.get("quizId"));
   const choices = [0, 1, 2, 3, 4, 5].map((i) => String(formData.get(`choice${i}`) ?? ""));
-  const raw = { prompt: String(formData.get("prompt") ?? ""), choices, correct: String(formData.get("correct") ?? "") };
-  const values: Record<string, string> = { prompt: raw.prompt, correct: raw.correct };
+  const raw = { prompt: String(formData.get("prompt") ?? ""), chapter: String(formData.get("chapter") ?? ""), choices, correct: String(formData.get("correct") ?? "") };
+  const values: Record<string, string> = { prompt: raw.prompt, chapter: raw.chapter, correct: raw.correct };
   choices.forEach((c, i) => (values[`choice${i}`] = c));
   if (!quizId) return { error: "الاختبار غير موجود.", values };
   const parsed = questionSchema.safeParse(raw);
@@ -500,6 +501,7 @@ export async function addQuestion(_: FormState, formData: FormData): Promise<For
   const { error } = await supabase.from("quiz_questions").insert({
     quiz_id: quizId,
     prompt: parsed.data.prompt,
+    chapter: parsed.data.chapter,
     choices: parsed.data.choices,
     correct_index: parsed.data.correct,
     position: (count ?? 0) + 1,
@@ -509,7 +511,7 @@ export async function addQuestion(_: FormState, formData: FormData): Promise<For
     return { error: toArabicError(error), values };
   }
   revalidatePath(`/teacher/quizzes/${quizId}`);
-  return { success: "أُضيف السؤال." };
+  return { success: "أُضيف السؤال.", values: { chapter: parsed.data.chapter } }; // keep the chapter for the next question
 }
 
 export async function deleteQuestion(formData: FormData) {

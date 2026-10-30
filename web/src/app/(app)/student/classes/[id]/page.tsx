@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, FileText, Lock, PlayCircle } from "lucide-react";
+import { ChevronRight, FileText, Lock, PlayCircle, Target } from "lucide-react";
 import { formatAlgiers } from "@/lib/time";
 import { requireStudent } from "@/lib/auth";
 import { formatPeriod, nextPeriod, periodOf, STATUS_LABEL, type PaymentStatus } from "@/lib/period";
@@ -11,6 +11,8 @@ import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/compon
 import { BankList, type BankRow } from "@/components/bank-list";
 
 export const metadata: Metadata = { title: "دروس القسم" };
+
+type Mastery = { chapter: string; answered: number; correct: number; accuracy: number | null; available: number };
 
 export default async function StudentClassPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requireStudent();
@@ -39,6 +41,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
     { data: sessions },
     { data: quizzes },
     { data: bank },
+    { data: mastery },
     { data: payments },
     { data: settings },
   ] = await Promise.all([
@@ -58,10 +61,11 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           .gte("starts_at", sessionsWindowStart())
           .order("starts_at")
       : none,
-    open ? supabase.from("quizzes").select("id, title, quiz_attempts(student_id, score, total)").eq("class_id", id).order("created_at", { ascending: false }) : none,
+    open ? supabase.from("quizzes").select("id, title, quiz_attempts(student_id, score, total)").eq("class_id", id).eq("kind", "exam").order("created_at", { ascending: false }) : none,
     open
       ? supabase.from("bank_items").select("id, kind, chapter, title, exam_year, statement_path, solution_path, solution_visible, is_published").eq("class_id", id)
       : none,
+    open ? supabase.rpc("my_mastery", { p_class: id }) : none,
     // Subscription: this student's payments for this class, and where to pay.
     supabase
       .from("payments")
@@ -164,6 +168,34 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
                 </li>
               );
             })}
+          </ul>
+        </section>
+      ) : null}
+
+      {access === "open" && ((mastery ?? []) as Mastery[]).length > 0 ? (
+        <section className="glass space-y-4 rounded-3xl p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg">تقدّمي حسب الفصول</h2>
+            {((mastery ?? []) as Mastery[]).some((m) => m.available > 0) ? (
+              <Link href={`/student/practice/${id}`} className="btn btn-primary py-2 text-sm">
+                <Target aria-hidden className="h-4 w-4" /> تدرّب على نقاط ضعفي
+              </Link>
+            ) : null}
+          </div>
+          <ul className="space-y-3">
+            {((mastery ?? []) as Mastery[]).map((m) => (
+              <li key={m.chapter} className="space-y-1">
+                <div className="flex justify-between text-sm">
+                  <span>{m.chapter}</span>
+                  <span dir="ltr" className={m.accuracy === null ? "text-ink-soft" : m.accuracy >= 70 ? "text-board-strong" : m.accuracy >= 50 ? "text-marker" : "text-pen"}>
+                    {m.accuracy === null ? "لم تتدرّب بعد" : `${m.accuracy}%`}
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                  <div className={`h-full ${m.accuracy === null ? "" : m.accuracy >= 70 ? "bg-board" : m.accuracy >= 50 ? "bg-marker" : "bg-pen"}`} style={{ width: `${m.accuracy ?? 0}%` }} />
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}

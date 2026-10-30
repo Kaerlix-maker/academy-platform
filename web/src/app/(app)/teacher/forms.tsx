@@ -387,6 +387,13 @@ export function NewQuizForm({ classId }: { classId: string }) {
       <div className="min-w-56 flex-1">
         <Field idPrefix="quiz" label="عنوان اختبار جديد" name="title" required state={state} placeholder="مثال: اختبار الدوال الأسية" />
       </div>
+      <div className="space-y-1.5">
+        <label htmlFor="quiz-kind" className="block text-sm font-medium">النوع</label>
+        <select id="quiz-kind" name="kind" className="field" defaultValue="exam">
+          <option value="exam">اختبار بعلامة</option>
+          <option value="practice">بنك تدريب (بلا علامة)</option>
+        </select>
+      </div>
       <SubmitButton pendingText="جارٍ الإنشاء…">أنشئ الاختبار</SubmitButton>
       <div className="w-full"><FormMessage state={state} /></div>
     </form>
@@ -395,7 +402,7 @@ export function NewQuizForm({ classId }: { classId: string }) {
 
 const CHOICE_LABELS = ["أ", "ب", "ج", "د", "هـ", "و"];
 
-export function QuestionForm({ quizId }: { quizId: string }) {
+export function QuestionForm({ quizId, chapters = [] }: { quizId: string; chapters?: string[] }) {
   const [state, action] = useActionState(addQuestion, null as FormState);
   const [extra, setExtra] = useState(false);
   const v = state?.success ? undefined : state?.values;
@@ -409,6 +416,13 @@ export function QuestionForm({ quizId }: { quizId: string }) {
         <textarea id="q-prompt" name="prompt" rows={3} className="field" defaultValue={v?.prompt}
           aria-invalid={state?.fields?.prompt ? true : undefined} aria-describedby={state?.fields?.prompt ? "q-prompt-err" : undefined} />
         {state?.fields?.prompt ? <p id="q-prompt-err" className="text-sm text-pen">{state.fields.prompt}</p> : null}
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="q-chapter" className="block text-sm font-medium">الفصل</label>
+        <input id="q-chapter" name="chapter" className="field" list="q-chapters" maxLength={120} placeholder="مثال: الاحتمالات"
+          defaultValue={state?.values?.chapter ?? ""} key={state?.values?.chapter ?? ""} />
+        <datalist id="q-chapters">{chapters.map((c) => <option key={c} value={c} />)}</datalist>
+        <p className="text-xs text-ink-soft">به تعرف المنصة نقاط ضعف كل طالب، وتولّد له تدريبًا على فصوله الضعيفة.</p>
       </div>
       <fieldset className="space-y-2">
         <legend className="mb-1 text-sm font-medium">الاختيارات: اكتبها، ثم علّم الإجابة الصحيحة</legend>

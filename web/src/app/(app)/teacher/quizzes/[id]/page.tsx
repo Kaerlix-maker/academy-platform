@@ -19,19 +19,22 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const supabase = await createClient();
 
-  const { data: quiz } = await supabase.from("quizzes").select("id, class_id, title, is_published, classes(name)").eq("id", id).maybeSingle();
+  const { data: quiz } = await supabase.from("quizzes").select("id, class_id, title, is_published, kind, classes(name)").eq("id", id).maybeSingle();
   if (!quiz) notFound();
   const { data: access } = await supabase.rpc("my_class_access", { p_class: quiz.class_id });
   if (access !== "teacher") notFound();
 
-  const [{ data: questions }, { data: attemptsRaw }] = await Promise.all([
-    supabase.from("quiz_questions").select("id, prompt, choices, correct_index").eq("quiz_id", id).order("position").order("created_at"),
+  const [{ data: questions }, { data: attemptsRaw }, { data: classChapters }] = await Promise.all([
+    supabase.from("quiz_questions").select("id, prompt, choices, correct_index, chapter").eq("quiz_id", id).order("position").order("created_at"),
     supabase
       .from("quiz_attempts")
       .select("student_id, score, total, submitted_at, profiles!quiz_attempts_student_id_fkey(full_name)")
       .eq("quiz_id", id)
       .order("submitted_at"),
+    supabase.from("quiz_questions").select("chapter").eq("class_id", quiz.class_id).neq("chapter", ""),
   ]);
+  const chapters = [...new Set((classChapters ?? []).map((c) => c.chapter as string))].sort((a, b) => a.localeCompare(b, "ar"));
+  const practice = quiz.kind === "practice";
   const attempts = (attemptsRaw ?? []) as unknown as Attempt[];
   const locked = attempts.length > 0;
   const className = (quiz.classes as unknown as { name: string } | null)?.name ?? "القسم";
@@ -45,7 +48,7 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
 
       <section className="glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6">
         <div>
-          <p className="text-sm text-ink-soft">اختبار QCM · {(questions ?? []).length} سؤال</p>
+          <p className="text-sm text-ink-soft">{practice ? "بنك تدريب (بلا علامة)" : "اختبار QCM بعلامة"} · {(questions ?? []).length} سؤال</p>
           <h1 className="text-2xl font-semibold">{quiz.title}</h1>
         </div>
         <span className={`chip ${quiz.is_published ? "text-board-strong" : "text-ink-soft"}`}>{quiz.is_published ? "منشور" : "مسودة"}</span>
@@ -61,6 +64,7 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
               {(questions ?? []).map((q, n) => (
                 <li key={q.id} className="space-y-2 rounded-2xl border border-white/10 bg-black/20 p-4">
                   <p className="font-medium"><span className="text-ink-soft">{n + 1}. </span>{q.prompt}</p>
+                  {q.chapter ? <p className="chip text-ink-soft">{q.chapter}</p> : <p className="text-xs text-marker">بلا فصل: لن يُحسب في نقاط الضعف بدقة</p>}
                   <ul className="grid gap-1 sm:grid-cols-2">
                     {(q.choices as string[]).map((c, i) => (
                       <li key={i} className={`flex items-center gap-2 rounded-xl px-3 py-1.5 text-sm ${i === q.correct_index ? "bg-board/15 text-board-strong" : "text-ink-soft"}`}>
@@ -85,7 +89,7 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
           ) : (
             <div className="space-y-4 border-t border-white/10 pt-5">
               <h3 className="font-medium">سؤال جديد</h3>
-              <QuestionForm quizId={quiz.id} />
+              <QuestionForm quizId={quiz.id} chapters={chapters} />
             </div>
           )}
         </section>
@@ -94,7 +98,9 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
           <section className="glass space-y-4 rounded-3xl p-6">
             <h2 className="text-lg font-semibold">النشر</h2>
             <p className="text-sm text-ink-soft">
-              {quiz.is_published ? "طلاب القسم يرون الاختبار ويجيبون عليه. التصحيح تلقائي." : "الاختبار مخفي عن الطلاب حتى تنشره."}
+              {practice
+                ? quiz.is_published ? "أسئلة هذا البنك تغذّي «التدريب على نقاط الضعف» لطلاب القسم." : "انشره لتدخل أسئلته في تدريب الطلاب."
+                : quiz.is_published ? "طلاب القسم يرون الاختبار ويجيبون عليه. التصحيح تلقائي، ثم تدخل أسئلته في تدريبهم." : "الاختبار مخفي عن الطلاب حتى تنشره."}
             </p>
             <PublishQuizForm quizId={quiz.id} published={quiz.is_published} />
           </section>

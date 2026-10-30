@@ -33,6 +33,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     { data: sessions, error: sessionsError },
     { data: quizzes, error: quizzesError },
     { data: bank, error: bankError },
+    { data: mastery },
   ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
@@ -59,13 +60,14 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       .order("starts_at"),
     supabase
       .from("quizzes")
-      .select("id, title, is_published, quiz_questions(count), quiz_attempts(count)")
+      .select("id, title, is_published, kind, quiz_questions(count), quiz_attempts(count)")
       .eq("class_id", id)
       .order("created_at", { ascending: false }),
     supabase
       .from("bank_items")
       .select("id, kind, chapter, title, exam_year, statement_path, solution_path, solution_visible, is_published")
       .eq("class_id", id),
+    supabase.rpc("class_mastery", { p_class: id }),
   ]);
   if (!cls) notFound();
   if (lessonsError || membersError || assignmentsError || sessionsError || quizzesError || bankError)
@@ -176,6 +178,29 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           </details>
         </section>
 
+        {((mastery ?? []) as { chapter: string; students: number; avg_accuracy: number; struggling: number; answers: number }[]).length > 0 ? (
+          <section className="glass space-y-4 rounded-3xl p-6 xl:col-span-2">
+            <h2 className="text-lg font-semibold">مستوى القسم حسب الفصول</h2>
+            <p className="text-sm text-ink-soft">من إجابات طلابك في الاختبارات والتدريب (آخر 10 إجابات لكل طالب في كل فصل). الأضعف أولًا.</p>
+            <ul className="grid gap-3 md:grid-cols-2">
+              {((mastery ?? []) as { chapter: string; students: number; avg_accuracy: number; struggling: number; answers: number }[]).map((m) => (
+                <li key={m.chapter} className="space-y-1.5 rounded-2xl border border-white/10 bg-black/20 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{m.chapter}</span>
+                    <span dir="ltr" className={`chip ${m.avg_accuracy >= 70 ? "text-board-strong" : m.avg_accuracy >= 50 ? "text-marker" : "text-pen"}`}>{m.avg_accuracy}%</span>
+                  </div>
+                  <div className="h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                    <div className={`h-full ${m.avg_accuracy >= 70 ? "bg-board" : m.avg_accuracy >= 50 ? "bg-marker" : "bg-pen"}`} style={{ width: `${m.avg_accuracy}%` }} />
+                  </div>
+                  <p className="text-xs text-ink-soft">
+                    {m.students} طالب أجاب{m.struggling ? ` · ${m.struggling} يحتاجون مساعدة (أقل من 50%)` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         <section className="glass space-y-5 rounded-3xl p-6 xl:col-span-2">
           <h2 className="text-lg font-semibold">بنك التمارين والمواضيع</h2>
           {(bank ?? []).length === 0 ? (
@@ -205,7 +230,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                     <Link href={`/teacher/quizzes/${q.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-4 transition-colors hover:bg-white/5">
                       <span className="min-w-0">
                         <span className="block truncate font-medium">{q.title}</span>
-                        <span className="block text-xs text-ink-soft">{nQ} سؤال · {nA} إجابة</span>
+                        <span className="block text-xs text-ink-soft">{q.kind === "practice" ? `بنك تدريب · ${nQ} سؤال` : `${nQ} سؤال · ${nA} إجابة`}</span>
                       </span>
                       <span className={`chip shrink-0 ${q.is_published ? "text-board-strong" : "text-ink-soft"}`}>{q.is_published ? "منشور" : "مسودة"}</span>
                     </Link>
