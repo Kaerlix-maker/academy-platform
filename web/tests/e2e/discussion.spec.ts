@@ -41,7 +41,8 @@ test("student asks in the class discussion; the teacher answers, pins it and it 
   await page.getByRole("button", { name: "انضم" }).click();
   await expect(page.locator("p[role=status]")).toHaveText("انضممت إلى القسم.");
   await page.getByRole("link", { name: new RegExp(className) }).click();
-  await page.getByRole("link", { name: "النقاش" }).click();
+  await page.waitForURL(/\/student\/classes\//);
+  await page.getByRole("link", { name: "النقاش", exact: true }).click();
   await page.waitForURL(/\/discussion\/[^/]+$/);
   const listUrl = page.url();
   await expect(page.getByText("لا أسئلة بعد")).toBeVisible();
@@ -61,7 +62,7 @@ test("student asks in the class discussion; the teacher answers, pins it and it 
   // --- teacher sees "1 unanswered", replies, pins, marks the answer
   await login(page, T);
   await page.goto(teacherClass);
-  await expect(page.getByRole("link", { name: /النقاش/ })).toContainText("1 بلا جواب");
+  await expect(page.getByRole("link", { name: /^النقاش/ })).toContainText("1 بلا جواب");
   await page.goto(threadUrl);
   await page.fill("#r-body", "اقسم على أعلى قوة لـ x في البسط والمقام.");
   await page.getByRole("button", { name: "انشر الرد" }).click();
@@ -73,7 +74,7 @@ test("student asks in the class discussion; the teacher answers, pins it and it 
   await reply.getByRole("button", { name: "أفضل جواب" }).click();
   await expect(page.getByText("تمّت الإجابة")).toBeVisible();
   await page.goto(teacherClass);
-  await expect(page.getByRole("link", { name: /النقاش/ })).not.toContainText("بلا جواب");
+  await expect(page.getByRole("link", { name: /^النقاش/ })).not.toContainText("بلا جواب");
   await logout(page);
 
   // --- student: resolved and pinned in the list; "unanswered" filter is empty
