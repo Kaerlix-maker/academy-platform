@@ -43,7 +43,8 @@ export function LiveSessionList({ sessions, emptyText, deleteAction, classId }: 
             <span className="block text-xs text-ink-soft">{formatAlgiers(s.starts_at)} · {s.duration_min} دقيقة</span>
           </span>
           <span className="flex flex-wrap items-center gap-2">
-            <a href={s.meeting_url} target="_blank" rel="noopener noreferrer" className={`btn ${s.live ? "btn-primary" : "btn-quiet"} py-1.5 text-sm`}>
+            {/* students go through /live/<id> so attendance is recorded; teachers open the link directly */}
+            <a href={deleteAction ? s.meeting_url : `/live/${s.id}`} target="_blank" rel="noopener noreferrer" className={`btn ${s.live ? "btn-primary" : "btn-quiet"} py-1.5 text-sm`}>
               <Video aria-hidden className="h-4 w-4" /> ادخل الحصة
             </a>
             {deleteAction && classId ? (

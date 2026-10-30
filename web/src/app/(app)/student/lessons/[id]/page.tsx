@@ -26,7 +26,9 @@ export default async function StudentLessonPage({ params }: { params: Promise<{ 
     .maybeSingle();
   if (!lesson) notFound();
 
-  const [{ data: files }, { data: videosRaw }] = await Promise.all([
+  const [, { data: files }, { data: videosRaw }] = await Promise.all([
+    // record the visit for the parent report (the database ignores drafts and locked classes)
+    supabase.rpc("mark_lesson_viewed", { p_lesson: id }).then(({ error }) => { if (error) console.error("mark_lesson_viewed", error.message); }),
     supabase.from("lesson_files").select("id, file_name, size_bytes, storage_path").eq("lesson_id", id).order("created_at"),
     // RLS: only ready videos, and only for students who may open this class
     videoEnabled()

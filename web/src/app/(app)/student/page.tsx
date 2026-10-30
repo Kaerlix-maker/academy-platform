@@ -3,6 +3,9 @@ import Link from "next/link";
 import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { JoinForm } from "./join-form";
+import { ParentCodeForm } from "./parent-access";
+import { removeParent } from "./actions";
+import { ConfirmButton } from "@/components/confirm-button";
 
 export const metadata: Metadata = { title: "أقسامي" };
 
@@ -32,6 +35,7 @@ export default async function StudentHome() {
     .order("joined_at", { ascending: false });
   if (error) console.error("student classes", error.message);
   const rows = ((data ?? []) as unknown as Row[]).filter((r) => r.classes);
+  const { data: parents } = await supabase.rpc("my_parent_links");
 
   return (
     <>
@@ -61,6 +65,26 @@ export default async function StudentHome() {
           ))}
         </ul>
       )}
+      <section className="glass space-y-4 rounded-3xl p-6">
+        <h2 className="text-lg font-semibold">متابعة الوليّ</h2>
+        <p className="text-sm text-ink-soft">
+          يستطيع وليّك متابعة حضورك ودروسك وعلاماتك واشتراكك من حسابه، ولا يرى شيئًا عن زملائك.
+        </p>
+        {((parents ?? []) as { other_id: string; full_name: string }[]).length > 0 ? (
+          <ul className="divide-y divide-white/10">
+            {((parents ?? []) as { other_id: string; full_name: string }[]).map((p) => (
+              <li key={p.other_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span>{p.full_name}</span>
+                <form action={removeParent}>
+                  <input type="hidden" name="parentId" value={p.other_id} />
+                  <ConfirmButton confirmText="نعم، أوقف المتابعة" className="py-1 text-sm">إيقاف المتابعة</ConfirmButton>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <ParentCodeForm />
+      </section>
     </>
   );
 }

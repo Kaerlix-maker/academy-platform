@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { GraduationCap, Presentation } from "lucide-react";
+import { GraduationCap, Presentation, Users } from "lucide-react";
 import { signUp } from "../actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 
 const TYPES = [
   { value: "student", label: "أنا طالب", note: "أنضم إلى أقسام أساتذتي", Icon: GraduationCap },
   { value: "teacher", label: "أنا أستاذ", note: "أنشئ أكاديميتي وأقسامي", Icon: Presentation },
+  { value: "parent", label: "أنا وليّ", note: "أتابع دراسة ابني", Icon: Users },
 ] as const;
 
 export function SignupForm() {
@@ -32,7 +33,7 @@ export function SignupForm() {
 
       <fieldset className="space-y-2">
         <legend className="mb-1.5 text-sm font-medium">نوع الحساب</legend>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2">
           {TYPES.map(({ value, label, note, Icon }) => (
             <label
               key={value}

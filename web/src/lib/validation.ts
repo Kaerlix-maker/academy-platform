@@ -21,7 +21,7 @@ export const signUpSchema = z.object({
   fullName: trimmed(2, 100, "اكتب اسمك الكامل (حرفان على الأقل)", "الاسم طويل جدًا"),
   email: emailSchema,
   password: passwordSchema,
-  accountType: z.enum(["student", "teacher"], "اختر نوع الحساب: طالب أو أستاذ"),
+  accountType: z.enum(["student", "teacher", "parent"], "اختر نوع الحساب: طالب أو أستاذ أو وليّ أمر"),
 });
 
 export const signInSchema = z.object({

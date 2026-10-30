@@ -199,3 +199,27 @@ export async function submitQuiz(_: FormState, formData: FormData): Promise<Form
   }
   redirect(`/student/quizzes/${quizId}`);
 }
+
+// ------------------------------------------------------------ parent access
+
+export async function getParentCode(_: FormState): Promise<FormState> {
+  await requireStudent();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_parent_code");
+  if (error) {
+    console.error("getParentCode", error.code, error.message);
+    return { error: toArabicError(error) };
+  }
+  const d = data as { code: string; expires_at: string };
+  return { success: "ok", values: { code: d.code, expires: d.expires_at } };
+}
+
+export async function removeParent(formData: FormData) {
+  await requireStudent();
+  const parentId = z.uuid().safeParse(formData.get("parentId")).data;
+  if (!parentId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("unlink_parent", { p_other: parentId });
+  if (error) console.error("removeParent", error.message);
+  revalidatePath("/student");
+}

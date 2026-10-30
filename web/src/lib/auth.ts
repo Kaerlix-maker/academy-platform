@@ -3,7 +3,7 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export type AccountType = "student" | "teacher";
+export type AccountType = "student" | "teacher" | "parent";
 
 export type CurrentUser = {
   id: string;
@@ -57,6 +57,12 @@ export async function requireTeacher(): Promise<CurrentUser> {
 export async function requireStudent(): Promise<CurrentUser> {
   const user = await requireUser();
   if (user.accountType !== "student") redirect("/dashboard");
+  return user;
+}
+
+export async function requireParent(): Promise<CurrentUser> {
+  const user = await requireUser();
+  if (user.accountType !== "parent") redirect("/dashboard");
   return user;
 }
 

@@ -7,7 +7,7 @@ import { setSuspended } from "../actions";
 
 export const metadata: Metadata = { title: "الحسابات" };
 
-type U = { id: string; full_name: string; email: string; account_type: "student" | "teacher"; is_admin: boolean; suspended_at: string | null; created_at: string };
+type U = { id: string; full_name: string; email: string; account_type: "student" | "teacher" | "parent"; is_admin: boolean; suspended_at: string | null; created_at: string };
 
 const dateFmt = new Intl.DateTimeFormat("ar-DZ", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Algiers" });
 
@@ -37,7 +37,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
               <span className="min-w-0">
                 <span className="block">
                   {u.full_name}
-                  <span className="chip ms-2">{u.account_type === "teacher" ? "أستاذ" : "طالب"}</span>
+                  <span className="chip ms-2">{u.account_type === "teacher" ? "أستاذ" : u.account_type === "parent" ? "وليّ" : "طالب"}</span>
                   {u.is_admin ? <span className="chip ms-1 text-board-strong">مدير</span> : null}
                   {u.suspended_at ? <span className="chip ms-1 text-pen">موقوف</span> : null}
                 </span>

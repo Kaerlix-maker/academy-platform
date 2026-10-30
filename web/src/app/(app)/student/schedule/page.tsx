@@ -92,7 +92,7 @@ export default async function SchedulePage() {
                     </span>
                   </span>
                   {it.kind === "live" ? (
-                    <a href={it.url} target="_blank" rel="noopener noreferrer" className={`btn ${it.live ? "btn-primary" : "btn-quiet"} py-1.5 text-sm`}>
+                    <a href={`/live/${it.id}`} target="_blank" rel="noopener noreferrer" className={`btn ${it.live ? "btn-primary" : "btn-quiet"} py-1.5 text-sm`}>
                       {it.live ? "الآن · ادخل" : "ادخل الحصة"}
                     </a>
                   ) : it.done ? (
