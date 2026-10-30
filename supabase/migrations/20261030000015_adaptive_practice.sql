@@ -225,6 +225,65 @@ begin
   where m.student_id = p_student and m.status = 'active' and x.answered > 0;
 end $$;
 
+-- Parent report: practice banks are not quizzes the child "missed".
+-- The parent's report on one child. Read-only, child-scoped, nothing about classmates.
+create or replace function public.parent_child_report(p_student uuid) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare v_month date := public.current_period();
+begin
+  if not public.is_parent_of(p_student) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  return jsonb_build_object(
+    'student', (select jsonb_build_object('id', id, 'full_name', full_name) from public.profiles where id = p_student),
+    'classes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'class_id', c.id,
+        'class_name', c.name,
+        'academy', a.name,
+        'teacher', coalesce(tp.full_name, op.full_name),
+        'monthly_price_dzd', c.monthly_price_dzd,
+        'access', case when public.has_paid_access(c.id, p_student) then 'open' else 'locked' end,
+        'paid_this_month', exists (select 1 from public.payments x where x.class_id = c.id and x.student_id = p_student
+                                   and x.period_month = v_month and x.status = 'confirmed'),
+        'pending_this_month', exists (select 1 from public.payments x where x.class_id = c.id and x.student_id = p_student
+                                      and x.period_month = v_month and x.status = 'pending'),
+        'lessons_published', (select count(*) from public.lessons l where l.class_id = c.id and l.is_published),
+        'lessons_viewed', (select count(*) from public.lesson_views v join public.lessons l on l.id = v.lesson_id
+                           where v.class_id = c.id and v.student_id = p_student and l.is_published),
+        'last_activity', (select max(v.last_viewed_at) from public.lesson_views v where v.class_id = c.id and v.student_id = p_student),
+        'live', (select jsonb_build_object(
+                   'held', count(*),
+                   'attended', count(*) filter (where exists (select 1 from public.live_attendance la
+                                                              where la.session_id = s.id and la.student_id = p_student)))
+                 from public.live_sessions s
+                 where s.class_id = c.id and s.starts_at > m.joined_at and s.starts_at < now()
+                   and s.starts_at > now() - interval '60 days'),
+        'assignments', coalesce((
+          select jsonb_agg(jsonb_build_object(
+            'title', x.title, 'due_at', x.due_at, 'max_score', x.max_score,
+            'submitted', (sb.id is not null and (btrim(sb.content) <> '' or exists (select 1 from public.submission_files f where f.submission_id = sb.id))),
+            'score', sb.score, 'graded', sb.graded_at is not null) order by x.due_at desc nulls last)
+          from public.assignments x
+          left join public.submissions sb on sb.assignment_id = x.id and sb.student_id = p_student
+          where x.class_id = c.id and x.is_published), '[]'::jsonb),
+        'quizzes', coalesce((
+          select jsonb_agg(jsonb_build_object('title', q.title, 'score', qa.score, 'total', qa.total, 'done', qa.quiz_id is not null)
+                           order by q.created_at desc)
+          from public.quizzes q
+          left join public.quiz_attempts qa on qa.quiz_id = q.id and qa.student_id = p_student
+          where q.class_id = c.id and q.is_published and q.kind = 'exam'), '[]'::jsonb)
+      ) order by c.name)
+      from public.class_members m
+      join public.classes c on c.id = m.class_id
+      join public.academies a on a.id = c.academy_id
+      join public.profiles op on op.id = a.owner_id
+      left join public.profiles tp on tp.id = c.teacher_id
+      where m.student_id = p_student and m.status = 'active'), '[]'::jsonb)
+  );
+end $$;
+
+
 revoke all on function public.practice_pool(uuid, uuid), public.mastery_of(uuid, uuid), public.my_mastery(uuid),
   public.start_practice(uuid, integer), public.submit_practice(uuid, jsonb), public.class_mastery(uuid),
   public.parent_child_mastery(uuid) from public, anon, authenticated;
