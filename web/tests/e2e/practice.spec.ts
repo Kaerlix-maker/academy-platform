@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import path from "node:path";
 
 const T = { email: process.env.E2E_TEACHER_EMAIL!, password: process.env.E2E_TEACHER_PASSWORD! };
 const S = { email: process.env.E2E_STUDENT_EMAIL!, password: process.env.E2E_STUDENT_PASSWORD! };
@@ -49,6 +50,19 @@ test("practice bank by chapter: the student's weak chapter is detected and train
   }
   await page.getByRole("button", { name: "انشر الاختبار للطلاب" }).click();
   await expect(page.locator("p[role=status]", { hasText: "نُشر" })).toBeVisible();
+
+  // an exercise in the bank, same chapter: it will be suggested when the student is weak there
+  await page.goto(classUrl);
+  await page.getByText("أضف تمرينًا أو موضوعًا").click();
+  await page.fill("#bank-title", `تمرين الاحتمالات ${stamp}`);
+  await page.fill("#bank-chapter", "الاحتمالات");
+  await page.getByRole("button", { name: "أضف إلى البنك" }).click();
+  await page.waitForURL(/\/teacher\/bank\//);
+  await page.getByLabel("ملف نص التمرين").setInputFiles(path.join(__dirname, "fixtures", "cours.pdf"));
+  await expect(page.locator("p[role=status]", { hasText: "رُفع نص التمرين" })).toBeVisible({ timeout: 20_000 });
+  await page.reload();
+  await page.getByRole("button", { name: "انشر للطلاب" }).click();
+  await expect(page.locator("p[role=status]", { hasText: "نُشر" })).toBeVisible();
   await logout(page);
 
   // --- student: the bank is not a quiz in the list, but feeds "my progress"
@@ -79,8 +93,11 @@ test("practice bank by chapter: the student's weak chapter is detected and train
   // progress: الدوال 100%, الاحتمالات 0%; the next set starts with الاحتمالات
   await page.goto(studentClass);
   const progress = page.locator("section", { has: page.getByRole("heading", { name: "تقدّمي حسب الفصول" }) });
-  await expect(progress.locator("li", { hasText: "الدوال" })).toContainText("100%");
-  await expect(progress.locator("li", { hasText: "الاحتمالات" })).toContainText("0%");
+  await expect(progress.locator("[data-chapter=\"الدوال\"]")).toContainText("100%");
+  await expect(progress.locator("[data-chapter=\"الاحتمالات\"]")).toContainText("0%");
+  // the weak chapter suggests the bank exercise; the strong one suggests nothing
+  await expect(progress.locator("[data-chapter=\"الاحتمالات\"]").getByTestId("suggested")).toContainText(`تمرين الاحتمالات ${stamp}`);
+  await expect(progress.locator("[data-chapter=\"الدوال\"]").getByTestId("suggested")).toHaveCount(0);
   await page.getByRole("link", { name: "تدرّب على نقاط ضعفي" }).click();
   await expect(page.locator("fieldset").first()).toContainText("الاحتمالات");
   await logout(page);

@@ -207,7 +207,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           </div>
           <ul className="space-y-3">
             {((mastery ?? []) as Mastery[]).map((m) => (
-              <li key={m.chapter} className="space-y-1">
+              <li key={m.chapter} data-chapter={m.chapter} className="space-y-1">
                 <div className="flex justify-between text-sm">
                   <span>{m.chapter}</span>
                   <span dir="ltr" className={m.accuracy === null ? "text-ink-soft" : m.accuracy >= 70 ? "text-board-strong" : m.accuracy >= 50 ? "text-marker" : "text-pen"}>
@@ -217,6 +217,26 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
                 <div className="h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
                   <div className={`h-full ${m.accuracy === null ? "" : m.accuracy >= 70 ? "bg-board" : m.accuracy >= 50 ? "bg-marker" : "bg-pen"}`} style={{ width: `${m.accuracy ?? 0}%` }} />
                 </div>
+                {(() => {
+                  // weak chapter: suggest the teacher's exercises of the same chapter from the bank
+                  if (m.accuracy === null || m.accuracy >= 50) return null;
+                  const key = (c: string) => c.trim().replace(/\s+/g, " ").toLowerCase();
+                  const ex = ((bank ?? []) as BankRow[]).filter((b) => key(b.chapter) === key(m.chapter)).slice(0, 3);
+                  if (!ex.length) return null;
+                  return (
+                    <div className="mt-1 rounded-2xl bg-pen/5 p-3 text-sm" data-testid="suggested">
+                      <p className="mb-1 text-ink-soft">تمارين مقترحة لك في هذا الفصل:</p>
+                      <ul className="space-y-1">
+                        {ex.map((b) => (
+                          <li key={b.id} className="flex flex-wrap items-center justify-between gap-2">
+                            <span>{b.title}{b.exam_year ? ` (${b.exam_year})` : ""}</span>
+                            <a href={`/student/bank/${b.id}/statement`} className="text-board-strong underline-offset-4 hover:underline">حمّل التمرين</a>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
               </li>
             ))}
           </ul>

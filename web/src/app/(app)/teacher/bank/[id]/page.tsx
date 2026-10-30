@@ -24,8 +24,9 @@ export default async function TeacherBankItemPage({ params }: { params: Promise<
   const { data: access } = await supabase.rpc("my_class_access", { p_class: item.class_id });
   if (access !== "teacher") notFound();
 
-  const [{ data: siblings }, signed] = await Promise.all([
+  const [{ data: siblings }, { data: qChapters }, signed] = await Promise.all([
     supabase.from("bank_items").select("chapter").eq("class_id", item.class_id),
+    supabase.from("quiz_questions").select("chapter").eq("class_id", item.class_id).neq("chapter", ""),
     (async () => {
       const paths = [item.statement_path, item.solution_path].filter(Boolean) as string[];
       if (!paths.length) return new Map<string, string>();
@@ -33,7 +34,7 @@ export default async function TeacherBankItemPage({ params }: { params: Promise<
       return new Map((data ?? []).filter((s) => s.path && s.signedUrl).map((s) => [s.path as string, s.signedUrl]));
     })(),
   ]);
-  const chapters = [...new Set((siblings ?? []).map((s) => s.chapter).filter(Boolean))];
+  const chapters = [...new Set([...(siblings ?? []), ...(qChapters ?? [])].map((s) => s.chapter as string).filter(Boolean))];
   const className = (item.classes as unknown as { name: string } | null)?.name ?? "القسم";
 
   const file = (path: string | null, label: string) =>

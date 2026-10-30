@@ -33,7 +33,9 @@ export default async function TeacherQuizPage({ params }: { params: Promise<{ id
       .order("submitted_at"),
     supabase.from("quiz_questions").select("chapter").eq("class_id", quiz.class_id).neq("chapter", ""),
   ]);
-  const chapters = [...new Set((classChapters ?? []).map((c) => c.chapter as string))].sort((a, b) => a.localeCompare(b, "ar"));
+  // chapters already used in this class's questions AND exercise bank, so names match
+  const { data: bankChapters } = await supabase.from("bank_items").select("chapter").eq("class_id", quiz.class_id).neq("chapter", "");
+  const chapters = [...new Set([...(classChapters ?? []), ...(bankChapters ?? [])].map((c) => c.chapter as string))].sort((a, b) => a.localeCompare(b, "ar"));
   const practice = quiz.kind === "practice";
   const attempts = (attemptsRaw ?? []) as unknown as Attempt[];
   const locked = attempts.length > 0;

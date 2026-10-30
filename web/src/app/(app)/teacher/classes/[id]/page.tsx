@@ -75,6 +75,9 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     supabase.rpc("deck_stats", { p_class: id }),
     supabase.from("discussion_threads").select("id", { count: "exact", head: true }).eq("class_id", id).eq("is_resolved", false),
   ]);
+  // chapter names from the bank and from QCM questions, so both use the same names
+  const { data: questionChapters } = await supabase.from("quiz_questions").select("chapter").eq("class_id", id).neq("chapter", "");
+  const bankChapterOptions = [...new Set([...(bank ?? []), ...(questionChapters ?? [])].map((b) => b.chapter as string).filter(Boolean))];
   const stats = new Map(((deckStats ?? []) as { deck_id: string; cards: number; students: number; learned: number }[]).map((d) => [d.deck_id, d]));
   if (!cls) notFound();
   if (lessonsError || membersError || assignmentsError || sessionsError || quizzesError || bankError)
@@ -248,7 +251,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           <details className="border-t border-white/10 pt-5">
             <summary className="cursor-pointer font-medium">أضف تمرينًا أو موضوعًا</summary>
             <div className="mt-4">
-              <NewBankItemForm classId={cls.id} chapters={[...new Set((bank ?? []).map((b) => b.chapter).filter(Boolean))]} />
+              <NewBankItemForm classId={cls.id} chapters={bankChapterOptions} />
             </div>
           </details>
         </section>
