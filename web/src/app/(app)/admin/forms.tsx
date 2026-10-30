@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { recordPayout, reviewPayment, sendTestError, updateSettings } from "./actions";
+import { recordPayout, reviewPayment, sendTestError, setTeacherVideoHours, updateSettings, updateVideoSettings } from "./actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 
 export function ReviewForm({ paymentId }: { paymentId: string }) {
@@ -90,6 +90,38 @@ export function MonitoringTestForm() {
     <form action={action} className="space-y-3">
       <FormMessage state={state} />
       <SubmitButton pendingText="جارٍ الإرسال…">أرسل خطأ تجريبيًا</SubmitButton>
+    </form>
+  );
+}
+
+export function VideoSettingsForm({ free, paid, capGb }: { free: number; paid: number; capGb: number }) {
+  const [state, action] = useActionState(updateVideoSettings, null as FormState);
+  const v = state?.values;
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormMessage state={state} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field idPrefix="vs" label="ساعات الأستاذ الجديد" name="free" type="number" dir="ltr" state={state} defaultValue={v?.free ?? String(free)} />
+        <Field idPrefix="vs" label="الساعات بعد أول دفعة" name="paid" type="number" dir="ltr" state={state} defaultValue={v?.paid ?? String(paid)} />
+        <Field idPrefix="vs" label="السقف الكلي (جيغا)" name="cap" type="number" dir="ltr" state={state} defaultValue={v?.cap ?? String(capGb)}
+          hint="9 جيغا = مجاني. ارفعه فقط بعد أن يغطي الدخل التكلفة." />
+      </div>
+      <SubmitButton pendingText="جارٍ الحفظ…">احفظ</SubmitButton>
+    </form>
+  );
+}
+
+export function TeacherHoursForm({ teacherId, override }: { teacherId: string; override: number | null }) {
+  const [state, action] = useActionState(setTeacherVideoHours, null as FormState);
+  const id = `th-${teacherId.slice(0, 8)}`;
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="teacherId" value={teacherId} />
+      <label htmlFor={id} className="sr-only">ساعات خاصة</label>
+      <input id={id} name="hours" type="number" min={0} max={1000} dir="ltr" placeholder="تلقائي" className="field w-24 py-1.5"
+        defaultValue={state?.values?.hours ?? (override === null ? "" : String(override))} />
+      <SubmitButton pendingText="…">حدّد</SubmitButton>
+      {state?.error ? <span role="alert" className="text-sm text-pen">{state.error}</span> : state?.success ? <span role="status" className="text-sm text-board-strong">{state.success}</span> : null}
     </form>
   );
 }

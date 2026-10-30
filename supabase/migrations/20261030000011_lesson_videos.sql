@@ -1,10 +1,49 @@
 -- ============================================================================
 -- فيديوهات الدروس (مخزنة على Cloudflare R2): يرفعها الأستاذ، ويشاهدها الطالب
--- المشترك فقط عبر رابط مؤقت. حد أقصى 100 ساعة لكل أستاذ.
+-- المشترك فقط عبر رابط مؤقت.
+-- الحصة: ساعات مجانية لكل أستاذ جديد، ترتفع تلقائيًا (100 ساعة) بعد أول دفعة مؤكدة
+-- لطلابه، مع سقف كلي للمنصة يمنع أي فاتورة مفاجئة. كل القيم يعدّلها المدير.
 -- Object key: <class_id>/<lesson_id>/<video_id>.<ext>
 -- ============================================================================
 
 create type public.video_status as enum ('uploading', 'ready');
+
+alter table public.platform_settings
+  add column free_video_hours integer not null default 5 check (free_video_hours between 0 and 1000),
+  add column paid_video_hours integer not null default 100 check (paid_video_hours between 0 and 1000),
+  add column video_storage_cap_bytes bigint not null default 9663676416   -- 9 GB: under R2's free 10 GB
+    check (video_storage_cap_bytes between 0 and 10995116277760);          -- 10 TB
+
+-- Admin override per teacher (e.g. a school that needs more hours).
+create table public.teacher_video_quota (
+  teacher_id  uuid primary key references public.profiles(id) on delete cascade,
+  hours       integer not null check (hours between 0 and 1000),
+  set_by      uuid not null references public.profiles(id),
+  set_at      timestamptz not null default now()
+);
+alter table public.teacher_video_quota enable row level security;
+create policy teacher_video_quota_select on public.teacher_video_quota for select to authenticated
+  using (teacher_id = public.current_active_user() or public.is_platform_admin());
+revoke all on public.teacher_video_quota from anon, authenticated;
+grant select on public.teacher_video_quota to authenticated;
+
+-- A teacher "pays their way" once a student payment they earn from was confirmed
+-- in the last 62 days (owner of the academy, or the staff teacher of the class).
+create function public.teacher_is_paying(p_teacher uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.payments p join public.classes c on c.id = p.class_id
+    where p.status = 'confirmed' and p.reviewed_at > now() - interval '62 days'
+      and (p.teacher_id = p_teacher or c.teacher_id = p_teacher))
+$$;
+
+create function public.video_limit_seconds(p_teacher uuid) returns integer
+language sql stable security definer set search_path = '' as $$
+  select 3600 * coalesce(
+    (select q.hours from public.teacher_video_quota q where q.teacher_id = p_teacher),
+    (select case when public.teacher_is_paying(p_teacher) then s.paid_video_hours else s.free_video_hours end
+     from public.platform_settings s))
+$$;
 
 create table public.lesson_videos (
   id                uuid primary key default gen_random_uuid(),
@@ -32,13 +71,22 @@ begin
   if tg_op = 'INSERT' then
     new.uploader_id := coalesce(auth.uid(), new.uploader_id);
     select l.class_id into new.class_id from public.lessons l where l.id = new.lesson_id;
+    -- permission first (RLS runs after this trigger), so strangers learn nothing about quotas
+    if auth.uid() is not null and not public.is_class_teacher(new.class_id) then
+      raise exception 'not allowed' using errcode = '42501';
+    end if;
     if (select count(*) from public.lesson_videos v where v.lesson_id = new.lesson_id) >= 10 then
       raise exception 'too many videos in this lesson' using errcode = 'P0001';
     end if;
     select coalesce(sum(v.duration_seconds), 0) into v_used
     from public.lesson_videos v where v.uploader_id = new.uploader_id;
-    if v_used + new.duration_seconds > 360000 then          -- 100 hours
+    if v_used + new.duration_seconds > public.video_limit_seconds(new.uploader_id) then
       raise exception 'video quota exceeded' using errcode = 'P0001';
+    end if;
+    -- platform-wide safety cap: no surprise storage bill
+    if (select coalesce(sum(v.size_bytes), 0) from public.lesson_videos v) + new.size_bytes
+       > (select s.video_storage_cap_bytes from public.platform_settings s) then
+      raise exception 'video storage full' using errcode = 'P0001';
     end if;
   else
     new.lesson_id := old.lesson_id;
@@ -84,10 +132,61 @@ grant insert (id, lesson_id, title, object_key, upload_id, size_bytes, duration_
 create function public.my_video_usage() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
-    'seconds', coalesce(sum(duration_seconds), 0),
-    'bytes', coalesce(sum(size_bytes), 0),
-    'limit_seconds', 360000)
-  from public.lesson_videos where uploader_id = public.current_active_user()
+    'seconds', coalesce((select sum(duration_seconds) from public.lesson_videos where uploader_id = public.current_active_user()), 0),
+    'bytes', coalesce((select sum(size_bytes) from public.lesson_videos where uploader_id = public.current_active_user()), 0),
+    'limit_seconds', public.video_limit_seconds(public.current_active_user()),
+    'paying', public.teacher_is_paying(public.current_active_user()))
 $$;
-revoke all on function public.my_video_usage() from public, anon;
-grant execute on function public.my_video_usage() to authenticated;
+
+-- ---------------------------------------------------------------- admin
+create function public.update_video_settings(p_free integer, p_paid integer, p_cap_gb integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_admin uuid := public.require_admin();
+begin
+  update public.platform_settings
+     set free_video_hours = p_free, paid_video_hours = p_paid,
+         video_storage_cap_bytes = p_cap_gb::bigint * 1073741824
+   where id;
+  insert into public.admin_audit_log (admin_id, action, details)
+  values (v_admin, 'settings.video', jsonb_build_object('free', p_free, 'paid', p_paid, 'cap_gb', p_cap_gb));
+end $$;
+
+-- null hours removes the override (back to automatic free/paid hours)
+create function public.set_teacher_video_hours(p_teacher uuid, p_hours integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_admin uuid := public.require_admin();
+begin
+  if p_hours is null then
+    delete from public.teacher_video_quota where teacher_id = p_teacher;
+  else
+    insert into public.teacher_video_quota (teacher_id, hours, set_by) values (p_teacher, p_hours, v_admin)
+    on conflict (teacher_id) do update set hours = excluded.hours, set_by = excluded.set_by, set_at = now()
+      where public.teacher_video_quota.teacher_id = excluded.teacher_id;
+  end if;
+  insert into public.admin_audit_log (admin_id, action, details)
+  values (v_admin, 'teacher.video_hours', jsonb_build_object('teacher', p_teacher, 'hours', p_hours));
+end $$;
+
+create function public.admin_video_overview() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.require_admin();
+  return jsonb_build_object(
+    'bytes', (select coalesce(sum(size_bytes), 0) from public.lesson_videos),
+    'seconds', (select coalesce(sum(duration_seconds), 0) from public.lesson_videos),
+    'cap_bytes', (select video_storage_cap_bytes from public.platform_settings),
+    'free_hours', (select free_video_hours from public.platform_settings),
+    'paid_hours', (select paid_video_hours from public.platform_settings),
+    'teachers', (select coalesce(jsonb_agg(t order by t.seconds desc), '[]'::jsonb) from (
+       select p.id, p.full_name, sum(v.duration_seconds) seconds, sum(v.size_bytes) bytes,
+              public.video_limit_seconds(p.id) limit_seconds,
+              (select q.hours from public.teacher_video_quota q where q.teacher_id = p.id) override_hours
+       from public.lesson_videos v join public.profiles p on p.id = v.uploader_id
+       group by p.id, p.full_name) t));
+end $$;
+
+revoke all on function public.my_video_usage(), public.teacher_is_paying(uuid), public.video_limit_seconds(uuid),
+  public.update_video_settings(integer, integer, integer), public.set_teacher_video_hours(uuid, integer),
+  public.admin_video_overview() from public, anon, authenticated;
+grant execute on function public.my_video_usage(), public.update_video_settings(integer, integer, integer),
+  public.set_teacher_video_hours(uuid, integer), public.admin_video_overview() to authenticated;

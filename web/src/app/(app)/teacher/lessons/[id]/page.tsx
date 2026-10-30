@@ -36,7 +36,7 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
   ]);
   const videos = (videosRaw ?? []) as LessonVideo[];
   const enabled = videoEnabled();
-  const used = (usage as { seconds?: number; limit_seconds?: number } | null) ?? {};
+  const used = (usage as { seconds?: number; limit_seconds?: number; paying?: boolean } | null) ?? {};
   const embed = lesson.video_url ? youtubeEmbed(lesson.video_url) : null;
   const className = (lesson.classes as unknown as { name: string } | null)?.name;
 
@@ -78,7 +78,7 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
               </ul>
             ) : null}
             {enabled ? (
-              <VideoUploader lessonId={lesson.id} usedSeconds={used.seconds ?? 0} limitSeconds={used.limit_seconds ?? 360000} />
+              <VideoUploader lessonId={lesson.id} usedSeconds={used.seconds ?? 0} limitSeconds={used.limit_seconds ?? 0} paying={used.paying ?? false} />
             ) : (
               <p className="text-sm text-ink-soft">
                 رفع الفيديو مباشرة إلى المنصة سيُفعَّل قريبًا. في الأثناء، ضع رابط YouTube «غير مُدرج» في خانة الفيديو، ويشاهده الطلاب داخل الدرس.

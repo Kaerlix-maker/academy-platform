@@ -5,6 +5,7 @@ const TABS = [
   { href: "/admin", label: "المدفوعات" },
   { href: "/admin/teachers", label: "مستحقات الأساتذة" },
   { href: "/admin/users", label: "الحسابات" },
+  { href: "/admin/video", label: "الفيديو" },
   { href: "/admin/settings", label: "الإعدادات" },
 ];
 

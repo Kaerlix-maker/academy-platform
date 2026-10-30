@@ -15,6 +15,8 @@ const ACTIONS: Record<string, string> = {
   "account.unsuspend": "رفع إيقاف",
   "settings.platform_fee": "تغيير العمولة",
   "settings.payment_details": "تغيير معلومات الدفع",
+  "settings.video": "تغيير إعدادات الفيديو",
+  "teacher.video_hours": "ساعات فيديو خاصة لأستاذ",
 };
 
 const fmt = new Intl.DateTimeFormat("ar-DZ", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Algiers" });

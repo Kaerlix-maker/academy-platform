@@ -112,3 +112,41 @@ export async function sendTestError(_: FormState): Promise<FormState> {
   await reportError(err, { runtime: "server", path: "/admin/settings", userId: user.id });
   return { success: "أُرسل خطأ تجريبي. يجب أن يظهر في Sentry خلال دقيقة." };
 }
+
+// ------------------------------------------------------------ video quotas
+
+export async function updateVideoSettings(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const raw = { free: String(formData.get("free") ?? ""), paid: String(formData.get("paid") ?? ""), cap: String(formData.get("cap") ?? "") };
+  const free = Number(raw.free), paid = Number(raw.paid), cap = Number(raw.cap);
+  const fields: Record<string, string> = {};
+  if (!Number.isInteger(free) || free < 0 || free > 1000) fields.free = "عدد ساعات صحيح بين 0 و1000.";
+  if (!Number.isInteger(paid) || paid < 0 || paid > 1000) fields.paid = "عدد ساعات صحيح بين 0 و1000.";
+  if (!Number.isInteger(cap) || cap < 0 || cap > 10240) fields.cap = "سعة صحيحة بالجيغابايت.";
+  if (Object.keys(fields).length) return { fields, values: raw };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_video_settings", { p_free: free, p_paid: paid, p_cap_gb: cap });
+  if (error) {
+    console.error("updateVideoSettings", error.code, error.message);
+    return { error: toArabicError(error), values: raw };
+  }
+  revalidatePath("/admin/video");
+  return { success: cap > 9 ? "حُفظ. انتبه: سعة أكبر من 9 جيغا تعني فاتورة R2 (حوالي 0.015$ لكل جيغا إضافي شهريًا)." : "حُفظت إعدادات الفيديو." };
+}
+
+export async function setTeacherVideoHours(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const teacherId = uuid.safeParse(formData.get("teacherId")).data;
+  const raw = String(formData.get("hours") ?? "").trim();
+  if (!teacherId) return { error: "الأستاذ غير موجود." };
+  const hours = raw === "" ? null : Number(raw);
+  if (hours !== null && (!Number.isInteger(hours) || hours < 0 || hours > 1000)) return { error: "عدد ساعات صحيح بين 0 و1000، أو اتركه فارغًا للتلقائي.", values: { hours: raw } };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_teacher_video_hours", { p_teacher: teacherId, p_hours: hours });
+  if (error) {
+    console.error("setTeacherVideoHours", error.code, error.message);
+    return { error: toArabicError(error), values: { hours: raw } };
+  }
+  revalidatePath("/admin/video");
+  return { success: hours === null ? "رجع إلى الحساب التلقائي." : `حُدّد له ${hours} ساعة.` };
+}
