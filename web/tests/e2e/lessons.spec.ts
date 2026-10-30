@@ -85,6 +85,23 @@ test("teacher publishes a lesson with video and PDF; student reads and downloads
   await expect(page.getByText("الفقرة الثانية.")).toBeVisible();
   await expect(page.locator("iframe[src*='youtube-nocookie.com']")).toBeVisible();
 
+  // anti-leak watermark: student name + code, moves, and survives fullscreen
+  const yt = page.locator("iframe[src*='youtube-nocookie.com']");
+  await expect(yt).toHaveAttribute("src", /fs=0/); // YouTube's own fullscreen (which hides the watermark) is off
+  const mark = page.getByTestId("watermark");
+  await expect(mark).toContainText(/ · [0-9A-F]{8}$/);
+  const name = (await page.locator("header p").textContent())!.split(" · ")[0].trim();
+  await expect(mark).toContainText(name);
+  const at = () => mark.evaluate((el) => `${(el as HTMLElement).style.top}|${(el as HTMLElement).style.left}`);
+  const first = await at();
+  await expect.poll(at, { timeout: 15_000 }).not.toBe(first);
+  await page.getByRole("button", { name: "ملء الشاشة" }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const fs = document.fullscreenElement ?? document.querySelector(".fixed.inset-0");
+    return Boolean(fs?.querySelector("[data-testid=watermark]") && fs.querySelector("iframe"));
+  })).toBe(true);
+  await page.getByRole("button", { name: "خروج من ملء الشاشة" }).click();
+
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("link", { name: "تحميل" }).click(),

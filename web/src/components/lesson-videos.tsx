@@ -7,20 +7,25 @@ export const formatDuration = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
 };
 
+import { ProtectedFrame, type Watermark } from "./protected-frame";
+
 // /video/<id> checks access and redirects to a short-lived signed link.
-export function VideoPlayer({ video }: { video: LessonVideo }) {
+// Native fullscreen / picture-in-picture are off: they would hide the watermark
+// (ProtectedFrame has its own fullscreen that keeps it).
+export function VideoPlayer({ video, watermark = null }: { video: LessonVideo; watermark?: Watermark | null }) {
   return (
     <figure className="space-y-2">
-      <div className="aspect-video overflow-hidden rounded-2xl bg-black">
+      <ProtectedFrame watermark={watermark}>
         <video
           src={`/video/${video.id}`}
           controls
-          controlsList="nodownload"
+          controlsList="nodownload nofullscreen noremoteplayback"
+          disablePictureInPicture
           preload="metadata"
           playsInline
           className="h-full w-full"
         />
-      </div>
+      </ProtectedFrame>
       <figcaption className="flex justify-between text-sm">
         <span className="font-medium">{video.title}</span>
         <span dir="ltr" className="text-ink-soft">{formatDuration(video.duration_seconds)}</span>

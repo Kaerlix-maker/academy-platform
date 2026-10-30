@@ -6,12 +6,15 @@ import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatBytes, youtubeEmbed } from "@/lib/media";
 import { VideoPlayer, type LessonVideo } from "@/components/lesson-videos";
+import { ProtectedFrame } from "@/components/protected-frame";
+import { studentCode } from "@/lib/watermark";
 import { videoEnabled } from "@/lib/r2";
 
 export const metadata: Metadata = { title: "الدرس" };
 
 export default async function StudentLessonPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireStudent();
+  const user = await requireStudent();
+  const watermark = { name: user.fullName, code: studentCode(user.id) };
   const { id } = await params;
   const supabase = await createClient();
 
@@ -56,23 +59,22 @@ export default async function StudentLessonPage({ params }: { params: Promise<{ 
 
         {videos.length > 0 ? (
           <div className="glass space-y-5 rounded-3xl p-3">
-            {videos.map((v) => <VideoPlayer key={v.id} video={v} />)}
+            {videos.map((v) => <VideoPlayer key={v.id} video={v} watermark={watermark} />)}
           </div>
         ) : null}
 
         {embed ? (
           <div className="glass overflow-hidden rounded-3xl p-2">
-            <div className="aspect-video overflow-hidden rounded-2xl bg-black">
+            <ProtectedFrame watermark={watermark}>
               <iframe
-                src={embed}
+                src={`${embed}?fs=0&rel=0&modestbranding=1&playsinline=1`}
                 title={`فيديو: ${lesson.title}`}
                 className="h-full w-full"
                 loading="lazy"
-                allow="encrypted-media; picture-in-picture"
-                allowFullScreen
+                allow="encrypted-media"
                 referrerPolicy="strict-origin-when-cross-origin"
               />
-            </div>
+            </ProtectedFrame>
           </div>
         ) : lesson.video_url ? (
           <a href={lesson.video_url} target="_blank" rel="noopener noreferrer" className="btn btn-quiet">

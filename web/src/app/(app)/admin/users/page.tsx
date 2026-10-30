@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { studentCode } from "@/lib/watermark";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -23,7 +24,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
       <h1 className="text-2xl">الحسابات</h1>
       <form className="flex flex-wrap gap-2" role="search">
         <label htmlFor="q" className="sr-only">ابحث بالاسم أو البريد</label>
-        <input id="q" name="q" defaultValue={q} placeholder="ابحث بالاسم أو البريد" className="field max-w-sm" />
+        <input id="q" name="q" defaultValue={q} placeholder="ابحث بالاسم أو البريد أو رمز العلامة المائية" className="field max-w-sm" />
         <button type="submit" className="btn btn-quiet">بحث</button>
       </form>
       {error ? <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل الحسابات.</p> : null}
@@ -40,7 +41,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
                   {u.is_admin ? <span className="chip ms-1 text-board-strong">مدير</span> : null}
                   {u.suspended_at ? <span className="chip ms-1 text-pen">موقوف</span> : null}
                 </span>
-                <span className="block truncate text-sm text-ink-soft" dir="ltr">{u.email}</span>
+                <span className="block truncate text-sm text-ink-soft" dir="ltr">{u.email} · <span className="font-mono">{studentCode(u.id)}</span></span>
                 <span className="block text-xs text-ink-soft">منذ {dateFmt.format(new Date(u.created_at))}</span>
               </span>
               {u.id !== me.id ? (

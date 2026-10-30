@@ -77,6 +77,10 @@ test("teacher uploads a video in parts (with a pause and resume); paid student w
   await expect.poll(() => player.evaluate((v: HTMLVideoElement) => Math.round(v.duration)), { timeout: 30_000 }).toBe(4);
   await player.evaluate((v: HTMLVideoElement) => { v.muted = true; v.currentTime = 2; return v.play(); }); // seeking works
   await expect.poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 }).toBeGreaterThan(2);
+  // watermark on our own player too; no way around it via picture-in-picture or native fullscreen
+  await expect(page.getByTestId("watermark")).toContainText(/ · [0-9A-F]{8}$/);
+  await expect(player).toHaveAttribute("disablepictureinpicture", "");
+  await expect(player).toHaveAttribute("controlslist", /nofullscreen/);
   const src = await player.getAttribute("src");
 
   // --- a logged-out visitor with the same link gets nothing
