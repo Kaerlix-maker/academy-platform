@@ -49,13 +49,16 @@ test("teacher uploads a video in parts (with a pause and resume); paid student w
   await page.fill("#video-title", "شرح الدرس");
   let parts = 0;
   page.on("requestfinished", (r) => { if (r.method() === "PUT" && r.url().includes("partNumber=")) parts++; });
+  // slow connection: part 2 hangs, so part 1 finishes and we pause during part 2
+  await page.route(/partNumber=2/, async (route) => { await new Promise((r) => setTimeout(r, 8000)); await route.continue().catch(() => {}); });
   await page.getByLabel("ملف الفيديو").setInputFiles(video);
   await expect(page.getByRole("progressbar", { name: "تقدّم الرفع" })).toBeVisible();
-  await expect.poll(() => parts, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => parts, { timeout: 30_000 }).toBe(1);
   await page.getByRole("button", { name: "أوقف مؤقتًا" }).click();
+  await page.unroute(/partNumber=2/);
   await expect(page.locator("p[role=alert]")).toContainText("أوقفت الرفع");
   await page.reload(); // the saved progress survives a reload
-  await expect(page.getByText("رفع غير مكتمل")).toBeVisible();
+  await expect(page.getByText(/رفع غير مكتمل: lesson.webm/)).toBeVisible();
   await page.getByLabel("ملف الفيديو").setInputFiles(video);
   await expect(page.locator("p[role=status]", { hasText: "رُفع الفيديو" })).toBeVisible({ timeout: 60_000 });
   expect(parts).toBe(2); // 7.8 MB in 5 MB parts: the finished part was not sent twice
