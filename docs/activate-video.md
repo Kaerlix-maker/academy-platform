@@ -25,23 +25,22 @@ Bucket → Settings → CORS policy → Edit → الصق:
 
 ## 4. مفتاح API
 R2 → Manage R2 API Tokens → Create API token → Permissions: **Object Read & Write** →
-Specify bucket: `yahia-videos` → Create. احفظ: Access Key ID، Secret Access Key، وعنوان S3 endpoint
-(`https://<ACCOUNT_ID>.r2.cloudflarestorage.com`).
+Specify bucket: `yahia-videos` → Create. احفظ القيم الثلاث التي تظهر: معرّف المفتاح، والمفتاح السري،
+وعنوان S3 endpoint (ينتهي بـ r2.cloudflarestorage.com).
 
 ## 5. الأسرار في الـ Worker
 Workers & Pages → academy-platform → Settings → Variables and Secrets → Add (النوع **Secret**):
-| Name | Value |
-|---|---|
-| `R2_ENDPOINT` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` |
-| `R2_BUCKET` | `yahia-videos` |
-| `R2_ACCESS_KEY_ID` | … |
-| `R2_SECRET_ACCESS_KEY` | … |
+- `R2_ENDPOINT`: عنوان S3 endpoint من الخطوة 4
+- `R2_BUCKET`: اسم المخزن، أي yahia-videos
+- `R2_ACCESS_KEY_ID`: معرّف المفتاح من الخطوة 4
+- `R2_SECRET_ACCESS_KEY`: المفتاح السري من الخطوة 4 (لا يُرسل في أي محادثة)
 ثم Deploy (أو أي push).
 
 ## 6. التحقق
 - لوحة الإدارة → الفيديو: يجب أن تظهر «رفع الفيديو مفعّل».
 - اختبار الدخان على R2 الحقيقي (يتحقق أيضًا أن الروابط المزورة والمنتهية تُرفض):
-  `R2_TEST=1 R2_TEST_STRICT=1 R2_TEST_ENDPOINT=… R2_TEST_BUCKET=yahia-videos R2_TEST_KEY=… R2_TEST_SECRET=… npx vitest run tests/integration`
+  شغّل `npx vitest run tests/integration` بعد ضبط متغيرات البيئة الموصوفة في رأس الملف
+  `web/tests/integration/r2.test.ts` (وضع strict، والعنوان، واسم المخزن، والمفتاحان).
 - الاختبار الكامل في المتصفح: `VIDEO_E2E=1 E2E_BASE_URL=https://academy-platform.yahiaabdou199.workers.dev npx playwright test video`
 
 ## السقف
