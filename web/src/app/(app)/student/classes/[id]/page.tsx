@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, FileText, Lock, PlayCircle, Target } from "lucide-react";
+import { Brain, ChevronRight, FileText, Lock, PlayCircle, Target } from "lucide-react";
 import { formatAlgiers } from "@/lib/time";
 import { requireStudent } from "@/lib/auth";
 import { formatPeriod, nextPeriod, periodOf, STATUS_LABEL, type PaymentStatus } from "@/lib/period";
@@ -42,6 +42,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
     { data: quizzes },
     { data: bank },
     { data: mastery },
+    { data: cardsSummary },
     { data: payments },
     { data: settings },
   ] = await Promise.all([
@@ -66,6 +67,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
       ? supabase.from("bank_items").select("id, kind, chapter, title, exam_year, statement_path, solution_path, solution_visible, is_published").eq("class_id", id)
       : none,
     open ? supabase.rpc("my_mastery", { p_class: id }) : none,
+    open ? supabase.rpc("cards_summary", { p_class: id }) : Promise.resolve({ data: null }),
     // Subscription: this student's payments for this class, and where to pay.
     supabase
       .from("payments")
@@ -171,6 +173,24 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           </ul>
         </section>
       ) : null}
+
+      {(() => {
+        const c = cardsSummary as { due: number; new: number; learned: number; total: number } | null;
+        if (access !== "open" || !c || !c.total) return null;
+        const today = c.due + c.new;
+        return (
+          <section className="glass flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6">
+            <div className="flex items-center gap-3">
+              <Brain aria-hidden className="h-8 w-8 shrink-0 text-board-strong" />
+              <div>
+                <h2 className="text-lg">بطاقات الذاكرة</h2>
+                <p className="text-sm text-ink-soft">حفظت {c.learned} من {c.total} · {today ? `${today} للمراجعة اليوم` : "لا شيء اليوم، أحسنت"}</p>
+              </div>
+            </div>
+            {today ? <Link href={`/student/cards/${id}`} className="btn btn-primary py-2 text-sm">راجع الآن ({today})</Link> : null}
+          </section>
+        );
+      })()}
 
       {access === "open" && ((mastery ?? []) as Mastery[]).length > 0 ? (
         <section className="glass space-y-4 rounded-3xl p-6">

@@ -35,7 +35,15 @@ export default async function StudentHome() {
     .order("joined_at", { ascending: false });
   if (error) console.error("student classes", error.message);
   const rows = ((data ?? []) as unknown as Row[]).filter((r) => r.classes);
-  const { data: parents } = await supabase.rpc("my_parent_links");
+  const [{ data: parents }, cardCounts] = await Promise.all([
+    supabase.rpc("my_parent_links"),
+    // cards to review today, per class (shown as a badge)
+    Promise.all(rows.map(async ({ classes: c }) => {
+      const { data } = await supabase.rpc("cards_summary", { p_class: c!.id });
+      const d = data as { due: number; new: number } | null;
+      return [c!.id, d ? d.due + d.new : 0] as const;
+    })).then((x) => new Map(x)),
+  ]);
 
   return (
     <>
@@ -59,7 +67,10 @@ export default async function StudentHome() {
                 {c!.academies?.name}
                 {c!.teacher?.full_name ? ` · ${c!.teacher.full_name}` : ""}
               </p>
-              <p className="mt-3 text-sm">{dzd.format(c!.monthly_price_dzd)} دج شهريًا</p>
+              <p className="mt-3 flex items-center justify-between gap-2 text-sm">
+                <span>{dzd.format(c!.monthly_price_dzd)} دج شهريًا</span>
+                {cardCounts.get(c!.id) ? <span className="chip text-board-strong">🧠 {cardCounts.get(c!.id)} بطاقة اليوم</span> : null}
+              </p>
               </Link>
             </li>
           ))}

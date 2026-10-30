@@ -242,3 +242,19 @@ export async function submitPractice(input: { classId: string; answers: { q: str
   revalidatePath(`/student/classes/${classId}`);
   return { results: (data ?? []) as PracticeResult };
 }
+
+// ------------------------------------------------------------ flashcards
+
+export async function reviewCard(input: { cardId: string; grade: number }): Promise<{ ok: true } | { error: string }> {
+  await requireStudent();
+  const cardId = z.uuid().safeParse(input.cardId).data;
+  const grade = z.number().int().min(0).max(3).safeParse(input.grade).data;
+  if (!cardId || grade === undefined) return { error: "طلب غير صالح." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("review_card", { p_card: cardId, p_grade: grade });
+  if (error) {
+    console.error("reviewCard", error.code, error.message);
+    return { error: toArabicError(error) };
+  }
+  return { ok: true };
+}

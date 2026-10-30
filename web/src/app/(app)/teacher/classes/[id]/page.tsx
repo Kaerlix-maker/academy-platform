@@ -6,7 +6,7 @@ import { requireTeacher } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { ConfirmButton } from "@/components/confirm-button";
 import { deleteLiveSession, removeStudent } from "../../actions";
-import { NewAssignmentForm, NewBankItemForm, NewLessonForm, NewLiveSessionForm, NewQuizForm } from "../../forms";
+import { NewAssignmentForm, NewBankItemForm, NewDeckForm, NewLessonForm, NewLiveSessionForm, NewQuizForm } from "../../forms";
 import { BankList, type BankRow } from "@/components/bank-list";
 import { LiveSessionList, sessionsWindowStart, type LiveSession } from "@/components/live-sessions";
 import { formatAlgiers } from "@/lib/time";
@@ -34,6 +34,8 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     { data: quizzes, error: quizzesError },
     { data: bank, error: bankError },
     { data: mastery },
+    { data: decks },
+    { data: deckStats },
   ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
@@ -68,7 +70,10 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
       .select("id, kind, chapter, title, exam_year, statement_path, solution_path, solution_visible, is_published")
       .eq("class_id", id),
     supabase.rpc("class_mastery", { p_class: id }),
+    supabase.from("flashcard_decks").select("id, title, is_published").eq("class_id", id).order("created_at"),
+    supabase.rpc("deck_stats", { p_class: id }),
   ]);
+  const stats = new Map(((deckStats ?? []) as { deck_id: string; cards: number; students: number; learned: number }[]).map((d) => [d.deck_id, d]));
   if (!cls) notFound();
   if (lessonsError || membersError || assignmentsError || sessionsError || quizzesError || bankError)
     console.error("class page", lessonsError?.message, membersError?.message, assignmentsError?.message, sessionsError?.message, quizzesError?.message, bankError?.message);
@@ -200,6 +205,31 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
             </ul>
           </section>
         ) : null}
+
+        <section className="glass space-y-5 rounded-3xl p-6 xl:col-span-2">
+          <h2 className="text-lg font-semibold">بطاقات الذاكرة</h2>
+          {(decks ?? []).length === 0 ? (
+            <p className="text-ink-soft">لا بطاقات بعد. قوانين، مصطلحات، تواريخ: يراجعها طلابك يوميًا في الوقت الذي يوشكون فيه على نسيانها.</p>
+          ) : (
+            <ul className="grid gap-2 md:grid-cols-2">
+              {(decks ?? []).map((d) => {
+                const st = stats.get(d.id);
+                return (
+                  <li key={d.id}>
+                    <Link href={`/teacher/decks/${d.id}`} className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-black/20 p-4 transition-colors hover:bg-white/5">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">{d.title}</span>
+                        <span className="block text-xs text-ink-soft">{st?.cards ?? 0} بطاقة{st?.students ? ` · ${st.students} طالب يراجع` : ""}</span>
+                      </span>
+                      <span className={`chip shrink-0 ${d.is_published ? "text-board-strong" : "text-ink-soft"}`}>{d.is_published ? "منشورة" : "مسودة"}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="border-t border-white/10 pt-5"><NewDeckForm classId={cls.id} /></div>
+        </section>
 
         <section className="glass space-y-5 rounded-3xl p-6 xl:col-span-2">
           <h2 className="text-lg font-semibold">بنك التمارين والمواضيع</h2>

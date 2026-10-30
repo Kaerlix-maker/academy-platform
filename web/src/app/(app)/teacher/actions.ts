@@ -9,6 +9,7 @@ import { toArabicError } from "@/lib/errors";
 import { ALLOWED_FILE_TYPES, MAX_FILE_BYTES } from "@/lib/media";
 import { academySchema, assignmentSchema, classSchema, fieldErrors, gradeSchema, lessonSchema, liveSessionSchema, bankItemSchema, questionSchema, quizTitleSchema, schoolCodeSchema } from "@/lib/validation";
 import { algiersLocalToIso } from "@/lib/time";
+import { parseCards } from "@/lib/flashcards";
 import type { FormState } from "@/components/form";
 
 // Every action re-checks the session; the database (RLS) has the final say
@@ -678,5 +679,81 @@ export async function deleteBankItem(formData: FormData) {
     console.error("deleteBankItem", error.message);
     return;
   }
+  redirect(`/teacher/classes/${classId}`);
+}
+
+// ------------------------------------------------------------ flashcards
+
+export async function createDeck(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const classId = id(formData.get("classId"));
+  const title = String(formData.get("title") ?? "").trim();
+  if (!classId) return { error: "القسم غير موجود.", values: { title } };
+  if (title.length < 2 || title.length > 200) return { fields: { title: "العنوان بين حرفين و200 حرف." }, values: { title } };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("flashcard_decks").insert({ class_id: classId, title }).select("id").single();
+  if (error) {
+    console.error("createDeck", error.code, error.message);
+    return { error: toArabicError(error), values: { title } };
+  }
+  redirect(`/teacher/decks/${data.id}`);
+}
+
+export async function addCards(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const deckId = id(formData.get("deckId"));
+  const text = String(formData.get("cards") ?? "");
+  if (!deckId) return { error: "المجموعة غير موجودة.", values: { cards: text } };
+  const { cards, bad } = parseCards(text);
+  if (bad.length) return { fields: { cards: `الأسطر ${bad.slice(0, 8).join("، ")} غير صحيحة: اكتب السؤال ثم | ثم الجواب.` }, values: { cards: text } };
+  if (!cards.length) return { fields: { cards: "اكتب بطاقة واحدة على الأقل: السؤال | الجواب" }, values: { cards: text } };
+  if (cards.length > 200) return { fields: { cards: "200 بطاقة كحد أقصى في المرة الواحدة." }, values: { cards: text } };
+  const supabase = await createClient();
+  const { count } = await supabase.from("flashcards").select("id", { count: "exact", head: true }).eq("deck_id", deckId);
+  const { error } = await supabase
+    .from("flashcards")
+    .insert(cards.map((c, i) => ({ deck_id: deckId, front: c.front, back: c.back, position: (count ?? 0) + i + 1 })));
+  if (error) {
+    console.error("addCards", error.code, error.message);
+    return { error: /too many cards/i.test(error.message) ? "الحد الأقصى 500 بطاقة في المجموعة." : toArabicError(error), values: { cards: text } };
+  }
+  revalidatePath(`/teacher/decks/${deckId}`);
+  return { success: `أُضيفت ${cards.length} بطاقة.` };
+}
+
+export async function deleteCard(formData: FormData) {
+  await requireTeacher();
+  const cardId = id(formData.get("cardId"));
+  const deckId = id(formData.get("deckId"));
+  if (!cardId || !deckId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("flashcards").delete().eq("id", cardId);
+  if (error) console.error("deleteCard", error.message);
+  revalidatePath(`/teacher/decks/${deckId}`);
+}
+
+export async function setDeckPublished(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const deckId = id(formData.get("deckId"));
+  const publish = formData.get("publish") === "1";
+  if (!deckId) return { error: "المجموعة غير موجودة." };
+  const supabase = await createClient();
+  const { error } = await supabase.from("flashcard_decks").update({ is_published: publish }).eq("id", deckId);
+  if (error) {
+    console.error("setDeckPublished", error.code, error.message);
+    return { error: /deck has no cards/i.test(error.message) ? "أضف بطاقة واحدة على الأقل قبل النشر." : toArabicError(error) };
+  }
+  revalidatePath(`/teacher/decks/${deckId}`);
+  return { success: publish ? "نُشرت. تظهر البطاقات في مراجعة طلابك اليومية." : "أُخفيت عن الطلاب." };
+}
+
+export async function deleteDeck(formData: FormData) {
+  await requireTeacher();
+  const deckId = id(formData.get("deckId"));
+  const classId = id(formData.get("classId"));
+  if (!deckId || !classId) return;
+  const supabase = await createClient();
+  const { error } = await supabase.from("flashcard_decks").delete().eq("id", deckId);
+  if (error) return console.error("deleteDeck", error.message);
   redirect(`/teacher/classes/${classId}`);
 }

@@ -13,6 +13,9 @@ import {
   updateBankItem,
   recordBankFile,
   setBankFlag,
+  createDeck,
+  addCards,
+  setDeckPublished,
   addQuestion,
   setQuizPublished,
   gradeSubmission,
@@ -561,6 +564,53 @@ export function BankFlagForm({ itemId, flag, on, labels }: { itemId: string; fla
       <input type="hidden" name="value" value={on ? "0" : "1"} />
       <FormMessage state={state} />
       <SubmitButton pendingText="…">{on ? labels[1] : labels[0]}</SubmitButton>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------ flashcards
+
+export function NewDeckForm({ classId }: { classId: string }) {
+  const [state, action] = useActionState(createDeck, null as FormState);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-3" noValidate>
+      <input type="hidden" name="classId" value={classId} />
+      <div className="min-w-56 flex-1">
+        <Field idPrefix="deck" label="عنوان مجموعة بطاقات جديدة" name="title" required state={state} placeholder="مثال: قوانين الكهرباء" />
+      </div>
+      <SubmitButton pendingText="جارٍ الإنشاء…">أنشئ المجموعة</SubmitButton>
+      <div className="w-full"><FormMessage state={state} /></div>
+    </form>
+  );
+}
+
+export function AddCardsForm({ deckId }: { deckId: string }) {
+  const [state, action] = useActionState(addCards, null as FormState);
+  const error = state?.fields?.cards;
+  return (
+    <form action={action} className="space-y-3" noValidate>
+      <input type="hidden" name="deckId" value={deckId} />
+      <FormMessage state={state} />
+      <label htmlFor="cards-text" className="block text-sm font-medium">بطاقة في كل سطر: السؤال | الجواب</label>
+      <textarea id="cards-text" name="cards" rows={8} className="field font-normal leading-7" dir="auto"
+        defaultValue={state?.success ? "" : state?.values?.cards} key={state?.success ?? "form"}
+        placeholder={"قانون نيوتن الثاني | F = m × a\nتاريخ اندلاع الثورة التحريرية | 1 نوفمبر 1954\nمشتقة ln(x) | 1/x"}
+        aria-invalid={error ? true : undefined} aria-describedby={error ? "cards-text-err" : "cards-text-hint"} />
+      {error ? <p id="cards-text-err" className="text-sm text-pen">{error}</p>
+        : <p id="cards-text-hint" className="text-xs text-ink-soft">يمكنك النسخ من Excel أو Word: عمود للسؤال وعمود للجواب.</p>}
+      <SubmitButton pendingText="جارٍ الإضافة…">أضف البطاقات</SubmitButton>
+    </form>
+  );
+}
+
+export function PublishDeckForm({ deckId, published }: { deckId: string; published: boolean }) {
+  const [state, action] = useActionState(setDeckPublished, null as FormState);
+  return (
+    <form action={action} className="space-y-3">
+      <input type="hidden" name="deckId" value={deckId} />
+      <input type="hidden" name="publish" value={published ? "0" : "1"} />
+      <FormMessage state={state} />
+      <SubmitButton pendingText="…">{published ? "أخفِ عن الطلاب" : "انشر للطلاب"}</SubmitButton>
     </form>
   );
 }
