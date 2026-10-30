@@ -36,6 +36,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     { data: mastery },
     { data: decks },
     { data: deckStats },
+    { count: openQuestions },
   ] = await Promise.all([
     supabase.from("classes").select("id, name, join_code, academies(name)").eq("id", id).single(),
     supabase
@@ -72,6 +73,7 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
     supabase.rpc("class_mastery", { p_class: id }),
     supabase.from("flashcard_decks").select("id, title, is_published").eq("class_id", id).order("created_at"),
     supabase.rpc("deck_stats", { p_class: id }),
+    supabase.from("discussion_threads").select("id", { count: "exact", head: true }).eq("class_id", id).eq("is_resolved", false),
   ]);
   const stats = new Map(((deckStats ?? []) as { deck_id: string; cards: number; students: number; learned: number }[]).map((d) => [d.deck_id, d]));
   if (!cls) notFound();
@@ -90,7 +92,12 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
           <p className="text-sm text-ink-soft">{(cls.academies as unknown as { name: string } | null)?.name}</p>
           <h1 className="text-2xl font-semibold">{cls.name}</h1>
         </div>
-        <div className="ticket px-4 py-2 text-xl font-bold">{cls.join_code.slice(0, 4)}-{cls.join_code.slice(4)}</div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={`/discussion/${cls.id}`} className="btn btn-quiet py-2 text-sm">
+            النقاش{openQuestions ? <span className="chip ms-1 text-marker">{openQuestions} بلا جواب</span> : null}
+          </Link>
+          <div className="ticket px-4 py-2 text-xl font-bold">{cls.join_code.slice(0, 4)}-{cls.join_code.slice(4)}</div>
+        </div>
       </section>
 
       {lessonsError || membersError || assignmentsError || sessionsError || quizzesError || bankError ? (

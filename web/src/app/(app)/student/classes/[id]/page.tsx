@@ -95,7 +95,10 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
 
       <section className="glass rounded-3xl p-6">
         <p className="text-sm text-ink-soft">{academy}{teacher ? ` · ${teacher}` : ""}</p>
-        <h1 className="text-2xl font-semibold">{cls.name}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold">{cls.name}</h1>
+          {access === "open" ? <Link href={`/discussion/${cls.id}`} className="btn btn-quiet py-2 text-sm">النقاش</Link> : null}
+        </div>
       </section>
 
       {access === "open" && (sessions ?? []).length > 0 ? (
