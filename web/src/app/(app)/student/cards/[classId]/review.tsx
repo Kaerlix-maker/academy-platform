@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Brain, RotateCw } from "lucide-react";
@@ -22,6 +22,8 @@ export function Review({ classId, cards }: { classId: string; cards: DueCard[] }
   const [shown, setShown] = useState(false);
   const [done, setDone] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef<Promise<unknown>[]>([]);
   const card = queue[0];
 
   if (!cards.length) {
@@ -49,12 +51,20 @@ export function Review({ classId, cards }: { classId: string; cards: DueCard[] }
 
   async function grade(g: 0 | 1 | 2 | 3) {
     const current = card;
+    const last = queue.length === 1 && g !== 0;
     setShown(false);
+    // ratings are saved in the background so the next card shows at once...
+    const save = reviewCard({ cardId: current.card_id, grade: g }).then((r) => { if ("error" in r) setError(r.error); });
+    pending.current.push(save);
+    if (last) {
+      // ...but the end screen only appears once every rating is saved
+      setSaving(true);
+      await Promise.all(pending.current);
+      setSaving(false);
+    }
     setDone((d) => d + 1);
     // forgotten cards come back at the end of this session
     setQueue((q) => (g === 0 ? [...q.slice(1), { ...current, repetitions: 0, interval_days: 0.007, is_new: false }] : q.slice(1)));
-    const r = await reviewCard({ cardId: current.card_id, grade: g });
-    if ("error" in r) setError(r.error);
   }
 
   return (
@@ -67,7 +77,9 @@ export function Review({ classId, cards }: { classId: string; cards: DueCard[] }
       <section className="glass space-y-5 rounded-3xl p-6" aria-live="polite">
         <p className="text-xs text-ink-soft">{card.deck_title}</p>
         <p data-testid="card-front" className="text-center text-2xl font-semibold leading-relaxed" dir="auto">{card.front}</p>
-        {shown ? (
+        {saving ? (
+          <p role="status" className="text-center text-ink-soft">جارٍ حفظ مراجعتك…</p>
+        ) : shown ? (
           <>
             <hr className="border-white/10" />
             <p data-testid="card-back" className="text-center text-xl text-board-strong" dir="auto">{card.back}</p>
