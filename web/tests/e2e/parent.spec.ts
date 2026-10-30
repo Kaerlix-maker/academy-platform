@@ -56,13 +56,15 @@ test("parent links with the student's code and follows lessons, live attendance 
   await page.getByRole("button", { name: "انضم" }).click();
   await expect(page.locator("p[role=status]")).toHaveText("انضممت إلى القسم.");
   await page.getByRole("link", { name: new RegExp(className) }).click();
+  await page.waitForURL(/\/student\/classes\//);
   const classUrl = page.url();
   const join = page.locator("li", { hasText: session }).getByRole("link", { name: /ادخل/ });
   await expect(join).toHaveAttribute("href", /^\/live\//); // goes through the platform, not straight to the meeting
-  await page.route(/meet\.jit\.si/, (r) => r.fulfill({ status: 200, body: "meeting" })); // don't leave the test
+  const requested: string[] = [];
+  page.context().on("request", (r) => requested.push(r.url()));
   const [meeting] = await Promise.all([page.waitForEvent("popup"), join.click()]);
-  await meeting.waitForLoadState();
-  expect(meeting.url()).toContain(`meet.jit.si/YahiaParent${stamp}`);
+  // the platform records attendance, then forwards the browser to the meeting
+  await expect.poll(() => requested.some((u) => u.includes(`meet.jit.si/YahiaParent${stamp}`)), { timeout: 20_000 }).toBe(true);
   await meeting.close();
   await page.goto(classUrl);
   await page.getByRole("link", { name: new RegExp(lesson) }).click();
