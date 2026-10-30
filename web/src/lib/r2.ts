@@ -92,6 +92,7 @@ export async function deleteObject(key: string) {
 }
 
 // 16 MB parts: a 2 GB lesson is 128 parts; a lost connection costs one part.
-export const PART_SIZE = 16 * 1024 * 1024;
+// (R2_PART_SIZE lets tests use smaller parts; S3 requires at least 5 MB.)
+export const PART_SIZE = Math.max(5 * 1024 * 1024, Number(process.env.R2_PART_SIZE) || 16 * 1024 * 1024);
 export const MAX_VIDEO_BYTES = 6 * 1024 * 1024 * 1024; // 6 GB per file
 export const partCount = (size: number) => Math.max(1, Math.ceil(size / PART_SIZE));
