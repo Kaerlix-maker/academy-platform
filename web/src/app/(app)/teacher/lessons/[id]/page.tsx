@@ -29,14 +29,12 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
   const { data: access } = await supabase.rpc("my_class_access", { p_class: lesson.class_id });
   if (access !== "teacher") notFound();
 
-  const [{ data: files }, { data: videosRaw }, { data: usage }] = await Promise.all([
+  const [{ data: files }, { data: videosRaw }] = await Promise.all([
     supabase.from("lesson_files").select("id, file_name, mime_type, size_bytes").eq("lesson_id", id).order("created_at"),
     supabase.from("lesson_videos").select("id, title, duration_seconds, size_bytes, status").eq("lesson_id", id).order("position"),
-    supabase.rpc("my_video_usage"),
   ]);
   const videos = (videosRaw ?? []) as LessonVideo[];
   const enabled = videoEnabled();
-  const used = (usage as { seconds?: number; limit_seconds?: number; paying?: boolean } | null) ?? {};
   const embed = lesson.video_url ? youtubeEmbed(lesson.video_url) : null;
   const className = (lesson.classes as unknown as { name: string } | null)?.name;
 
@@ -78,7 +76,7 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
               </ul>
             ) : null}
             {enabled ? (
-              <VideoUploader lessonId={lesson.id} usedSeconds={used.seconds ?? 0} limitSeconds={used.limit_seconds ?? 0} paying={used.paying ?? false} />
+              <VideoUploader lessonId={lesson.id} />
             ) : (
               <p className="text-sm text-ink-soft">
                 رفع الفيديو مباشرة إلى المنصة سيُفعَّل قريبًا. في الأثناء، ضع رابط YouTube «غير مُدرج» في خانة الفيديو، ويشاهده الطلاب داخل الدرس.

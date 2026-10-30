@@ -59,7 +59,7 @@ test("teacher uploads a video in parts (with a pause and resume); paid student w
   await page.getByLabel("ملف الفيديو").setInputFiles(video);
   await expect(page.locator("p[role=status]", { hasText: "رُفع الفيديو" })).toBeVisible({ timeout: 60_000 });
   expect(parts).toBe(2); // 7.8 MB in 5 MB parts: the finished part was not sent twice
-  await expect(page.getByText("استعملت")).toBeVisible();
+  await expect(page.getByText("استعملت")).toHaveCount(0); // quotas stay behind the scenes
   await logout(page);
 
   // --- student joins and watches (the video really plays)

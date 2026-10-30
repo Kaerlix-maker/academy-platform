@@ -53,9 +53,8 @@ function putPart(url: string, blob: Blob, onProgress: (bytes: number) => void, s
 }
 
 const gb = (n: number) => (n / 1024 ** 3).toLocaleString("ar-DZ", { maximumFractionDigits: 2 });
-const hours = (s: number) => (s / 3600).toLocaleString("ar-DZ", { maximumFractionDigits: 1 });
 
-export function VideoUploader({ lessonId, usedSeconds, limitSeconds, paying }: { lessonId: string; usedSeconds: number; limitSeconds: number; paying: boolean }) {
+export function VideoUploader({ lessonId }: { lessonId: string }) {
   const router = useRouter();
   const [pending, setPending] = useState<Saved | null>(null);
   const [title, setTitle] = useState("");
@@ -154,20 +153,9 @@ export function VideoUploader({ lessonId, usedSeconds, limitSeconds, paying }: {
 
   const pct = state.total ? Math.floor((state.sent / state.total) * 100) : 0;
   const busy = state.phase === "uploading";
-  const left = Math.max(0, limitSeconds - usedSeconds);
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <div className="h-2 overflow-hidden rounded-full bg-white/10" aria-hidden>
-          <div className="h-full bg-marker" style={{ width: `${Math.min(100, (usedSeconds / limitSeconds) * 100)}%` }} />
-        </div>
-        <p className="text-xs text-ink-soft">استعملت {hours(usedSeconds)} من {hours(limitSeconds)} ساعة · بقي {hours(left)} ساعة</p>
-        {!paying ? (
-          <p className="text-xs text-ink-soft">رصيدك الحالي تجريبي، ويرتفع تلقائيًا إلى 100 ساعة بعد أول دفعة مؤكَّدة من طلابك.</p>
-        ) : null}
-      </div>
-
       {pending && !busy ? (
         <div className="rounded-2xl border border-marker/40 bg-marker/10 p-3 text-sm">
           رفع غير مكتمل: <b>{pending.name}</b> ({Object.keys(pending.done).length} من {pending.parts} أجزاء). اختر نفس الملف لتكمل، أو{" "}
