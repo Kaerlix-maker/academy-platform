@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { safeNext } from "@/lib/safe-redirect";
 import { createClient } from "@/lib/supabase/server";
 import { toArabicError } from "@/lib/errors";
 import { emailSchema, fieldErrors, passwordSchema, signInSchema, signUpSchema } from "@/lib/validation";
@@ -13,12 +14,6 @@ async function siteUrl() {
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "https";
   return `${proto}://${host}`;
-}
-
-// Only allow internal redirect targets ("/teacher"), never "//evil.com".
-function safeNext(value: FormDataEntryValue | null) {
-  const v = typeof value === "string" ? value : "";
-  return v.startsWith("/") && !v.startsWith("//") ? v : "/dashboard";
 }
 
 export async function signUp(_: FormState, formData: FormData): Promise<FormState> {

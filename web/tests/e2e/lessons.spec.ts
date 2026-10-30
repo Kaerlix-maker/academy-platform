@@ -62,9 +62,9 @@ test("teacher publishes a lesson with video and PDF; student reads and downloads
   await expect(page.locator("p[role=status]")).toContainText("منشور للطلاب");
 
   // a disallowed file is refused in the browser, a PDF is uploaded
-  await page.locator("input[type=file]").setInputFiles(fixture("bad.html"));
+  await page.locator("input[type=file]:not([aria-label=\"ملف الفيديو\"])").setInputFiles(fixture("bad.html"));
   await expect(page.locator("p[role=alert]")).toContainText("غير مسموح");
-  await page.locator("input[type=file]").setInputFiles(fixture("cours.pdf"));
+  await page.locator("input[type=file]:not([aria-label=\"ملف الفيديو\"])").setInputFiles(fixture("cours.pdf"));
   await expect(page.locator("p[role=status]").last()).toContainText("cours.pdf", { timeout: 20_000 });
   await page.reload();
   await expect(page.getByText("cours.pdf")).toBeVisible();
