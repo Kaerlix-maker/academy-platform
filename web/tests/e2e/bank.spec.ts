@@ -71,12 +71,13 @@ test("teacher fills the exercise bank; student downloads the statement, the solu
   await expect(row.getByText("الحل لاحقًا")).toBeVisible();
 
   const itemId = itemUrl.split("/").pop()!;
-  const statement = await page.request.get(`/student/bank/${itemId}/statement`, { maxRedirects: 0 });
-  expect(statement.status()).toBe(307);
-  expect(statement.headers()["location"]).toContain("statement.pdf");
+  const download = page.waitForEvent("download");
+  await row.getByRole("link", { name: "النص" }).click();
+  expect((await download).suggestedFilename()).toBe("statement.pdf");
   // guessing the solution URL does not work while it is hidden
-  const hidden = await page.request.get(`/student/bank/${itemId}/solution`, { maxRedirects: 0 });
-  expect(hidden.status()).toBe(404);
+  const hidden = await page.goto(`/student/bank/${itemId}/solution`);
+  expect(hidden?.status()).toBe(404);
+  await page.goBack();
   await logout(page);
 
   // --- teacher reveals the solution; now the student can download it
@@ -87,7 +88,8 @@ test("teacher fills the exercise bank; student downloads the statement, the solu
   await logout(page);
 
   await login(page, S);
-  const shown = await page.request.get(`/student/bank/${itemId}/solution`, { maxRedirects: 0 });
-  expect(shown.status()).toBe(307);
-  expect(shown.headers()["location"]).toContain("solution.pdf");
+  await page.getByRole("link", { name: new RegExp(className) }).click();
+  const solution = page.waitForEvent("download");
+  await page.locator("li", { hasText: title }).getByRole("link", { name: "الحل" }).click();
+  expect((await solution).suggestedFilename()).toBe("solution.pdf");
 });
