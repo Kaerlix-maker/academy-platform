@@ -8,6 +8,10 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { formatBytes, youtubeEmbed } from "@/lib/media";
 import { deleteLesson, deleteLessonFile } from "../../actions";
 import { FileUploader, LessonEditor } from "../../forms";
+import { VideoUploader } from "../../video-uploader";
+import { deleteVideo } from "../../video-actions";
+import { VideoPlayer, formatDuration, type LessonVideo } from "@/components/lesson-videos";
+import { videoEnabled } from "@/lib/r2";
 
 export const metadata: Metadata = { title: "تعديل الدرس" };
 
@@ -25,11 +29,14 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
   const { data: access } = await supabase.rpc("my_class_access", { p_class: lesson.class_id });
   if (access !== "teacher") notFound();
 
-  const { data: files } = await supabase
-    .from("lesson_files")
-    .select("id, file_name, mime_type, size_bytes")
-    .eq("lesson_id", id)
-    .order("created_at");
+  const [{ data: files }, { data: videosRaw }, { data: usage }] = await Promise.all([
+    supabase.from("lesson_files").select("id, file_name, mime_type, size_bytes").eq("lesson_id", id).order("created_at"),
+    supabase.from("lesson_videos").select("id, title, duration_seconds, size_bytes, status").eq("lesson_id", id).order("position"),
+    supabase.rpc("my_video_usage"),
+  ]);
+  const videos = (videosRaw ?? []) as LessonVideo[];
+  const enabled = videoEnabled();
+  const used = (usage as { seconds?: number; limit_seconds?: number } | null) ?? {};
   const embed = lesson.video_url ? youtubeEmbed(lesson.video_url) : null;
   const className = (lesson.classes as unknown as { name: string } | null)?.name;
 
@@ -48,6 +55,37 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
         </section>
 
         <div className="space-y-5">
+          <section className="glass space-y-4 rounded-3xl p-6">
+            <h2 className="text-lg font-semibold">فيديوهات الدرس</h2>
+            {videos.length > 0 ? (
+              <ul className="space-y-4">
+                {videos.map((v) => (
+                  <li key={v.id} className="space-y-2">
+                    {v.status === "ready" && enabled ? (
+                      <VideoPlayer video={v} />
+                    ) : (
+                      <p className="flex justify-between rounded-2xl border border-white/10 bg-black/20 p-3 text-sm">
+                        <span>{v.title}</span>
+                        <span className="text-ink-soft">{v.status === "uploading" ? "رفع غير مكتمل" : formatDuration(v.duration_seconds)}</span>
+                      </p>
+                    )}
+                    <form action={deleteVideo}>
+                      <input type="hidden" name="videoId" value={v.id} />
+                      <ConfirmButton confirmText="نعم، احذف الفيديو" className="py-1 text-sm">حذف الفيديو</ConfirmButton>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {enabled ? (
+              <VideoUploader lessonId={lesson.id} usedSeconds={used.seconds ?? 0} limitSeconds={used.limit_seconds ?? 360000} />
+            ) : (
+              <p className="text-sm text-ink-soft">
+                رفع الفيديو مباشرة إلى المنصة سيُفعَّل قريبًا. في الأثناء، ضع رابط YouTube «غير مُدرج» في خانة الفيديو، ويشاهده الطلاب داخل الدرس.
+              </p>
+            )}
+          </section>
+
           <section className="glass space-y-4 rounded-3xl p-6">
             <h2 className="text-lg font-semibold">الملفات</h2>
             {(files ?? []).length > 0 ? (

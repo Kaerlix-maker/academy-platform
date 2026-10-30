@@ -5,6 +5,8 @@ import { ChevronRight, Download, ExternalLink, FileText } from "lucide-react";
 import { requireStudent } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { formatBytes, youtubeEmbed } from "@/lib/media";
+import { VideoPlayer, type LessonVideo } from "@/components/lesson-videos";
+import { videoEnabled } from "@/lib/r2";
 
 export const metadata: Metadata = { title: "الدرس" };
 
@@ -21,11 +23,14 @@ export default async function StudentLessonPage({ params }: { params: Promise<{ 
     .maybeSingle();
   if (!lesson) notFound();
 
-  const { data: files } = await supabase
-    .from("lesson_files")
-    .select("id, file_name, size_bytes, storage_path")
-    .eq("lesson_id", id)
-    .order("created_at");
+  const [{ data: files }, { data: videosRaw }] = await Promise.all([
+    supabase.from("lesson_files").select("id, file_name, size_bytes, storage_path").eq("lesson_id", id).order("created_at"),
+    // RLS: only ready videos, and only for students who may open this class
+    videoEnabled()
+      ? supabase.from("lesson_videos").select("id, title, duration_seconds, size_bytes, status").eq("lesson_id", id).order("position")
+      : Promise.resolve({ data: [] }),
+  ]);
+  const videos = (videosRaw ?? []) as LessonVideo[];
 
   // Short-lived download links; Storage RLS re-checks access for each file.
   const links = await Promise.all(
@@ -48,6 +53,12 @@ export default async function StudentLessonPage({ params }: { params: Promise<{ 
 
       <article className="space-y-5">
         <h1 className="text-3xl font-semibold leading-snug">{lesson.title}</h1>
+
+        {videos.length > 0 ? (
+          <div className="glass space-y-5 rounded-3xl p-3">
+            {videos.map((v) => <VideoPlayer key={v.id} video={v} />)}
+          </div>
+        ) : null}
 
         {embed ? (
           <div className="glass overflow-hidden rounded-3xl p-2">
