@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, RotateCw, X } from "lucide-react";
@@ -11,17 +11,24 @@ type Q = { question_id: string; chapter: string; prompt: string; choices: string
 
 export function PracticeForm({ classId, questions }: { classId: string; questions: Q[] }) {
   const router = useRouter();
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  // Radios are uncontrolled and read from the form when grading: taps made while
+  // the page is still loading (slow phones) are never lost.
+  const form = useRef<HTMLFormElement>(null);
+  const [done, setDone] = useState(0);
   const [results, setResults] = useState<Map<string, PracticeResult[number]> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const done = Object.keys(answers).length;
+  const count = () => setDone(questions.filter((q) => new FormData(form.current!).get(`p-${q.question_id}`) !== null).length);
 
-  function grade() {
-    if (done < questions.length) return setError(`أجب على كل الأسئلة (بقي ${questions.length - done}).`);
+  function grade(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const answers = questions.map((q) => ({ q: q.question_id, a: Number(data.get(`p-${q.question_id}`)) }));
+    const missing = questions.filter((q) => data.get(`p-${q.question_id}`) === null).length;
+    if (missing) return setError(`أجب على كل الأسئلة (بقي ${missing}).`);
     setError(null);
     start(async () => {
-      const r = await submitPractice({ classId, answers: questions.map((q) => ({ q: q.question_id, a: answers[q.question_id] })) });
+      const r = await submitPractice({ classId, answers });
       if ("error" in r) return setError(r.error);
       setResults(new Map(r.results.map((x) => [x.question_id, x])));
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -30,7 +37,7 @@ export function PracticeForm({ classId, questions }: { classId: string; question
 
   const score = results ? [...results.values()].filter((x) => x.ok).length : 0;
   return (
-    <div className="space-y-4">
+    <form ref={form} onSubmit={grade} onChange={count} className="space-y-4">
       {results ? (
         <section role="status" className="glass flex flex-wrap items-center justify-between gap-3 rounded-3xl p-5">
           <p className="text-lg">
@@ -62,8 +69,7 @@ export function PracticeForm({ classId, questions }: { classId: string; question
                   : "border-white/10 bg-black/20 has-[:checked]:border-marker/60 has-[:checked]:bg-marker/10";
                 return (
                   <label key={i} className={`flex cursor-pointer items-center gap-3 rounded-2xl border p-3 ${tone}`}>
-                    <input type="radio" name={`p-${q.question_id}`} checked={answers[q.question_id] === i}
-                      onChange={() => setAnswers((a) => ({ ...a, [q.question_id]: i }))} className="h-5 w-5 shrink-0 accent-[var(--marker)]" />
+                    <input type="radio" name={`p-${q.question_id}`} value={i} className="h-5 w-5 shrink-0 accent-[var(--marker)]" />
                     <span className="text-ink-soft">{LETTERS[i]}</span>
                     <span className="min-w-0 flex-1">{c}</span>
                     {r && i === r.correct_index ? <span className="text-xs text-board-strong">الصحيحة</span> : null}
@@ -78,11 +84,11 @@ export function PracticeForm({ classId, questions }: { classId: string; question
       {!results ? (
         <div className="space-y-2">
           {error ? <p role="alert" className="rounded-xl bg-pen/10 px-4 py-3 text-sm text-pen">{error}</p> : null}
-          <button type="button" className="btn btn-primary" onClick={grade} disabled={pending}>
+          <button type="submit" className="btn btn-primary" disabled={pending}>
             {pending ? "جارٍ التصحيح…" : `صحّح إجاباتي (${done}/${questions.length})`}
           </button>
         </div>
       ) : null}
-    </div>
+    </form>
   );
 }
