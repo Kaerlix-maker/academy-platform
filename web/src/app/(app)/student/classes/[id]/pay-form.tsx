@@ -6,9 +6,7 @@ import { submitPayment } from "../../actions";
 import { FormMessage, type FormState } from "@/components/form";
 import { createClient } from "@/lib/supabase/client";
 import { formatPeriod, groupRip } from "@/lib/period";
-
-const RECEIPT_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-const MAX_RECEIPT = 5 * 1024 * 1024;
+import { checkReceipt, compressReceipt, receiptExtension, RECEIPT_ACCEPT } from "@/lib/receipt";
 const dzd = new Intl.NumberFormat("ar-DZ");
 
 export function PayForm({ classId, userId, price, periods, payee }: {
@@ -16,7 +14,7 @@ export function PayForm({ classId, userId, price, periods, payee }: {
   userId: string;
   price: number;
   periods: string[];
-  payee: { name: string | null; rip: string | null; ccp: string | null };
+  payee: { collector: "platform" | "teacher"; name: string | null; rip: string | null; ccp: string | null };
 }) {
   const [period, setPeriod] = useState(periods[0]);
   const [reference, setReference] = useState("");
@@ -26,23 +24,22 @@ export function PayForm({ classId, userId, price, periods, payee }: {
   const [copied, setCopied] = useState(false);
 
   if (!payee.rip) {
-    return <p className="text-ink-soft">لم تُضبط بعد معلومات الدفع للمنصة. تواصل مع الإدارة.</p>;
+    return <p className="text-ink-soft">لم تُضبط بعد معلومات الدفع. تواصل مع أستاذك.</p>;
   }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const fields: Record<string, string> = {};
     if (reference.trim().length < 3) fields.reference = "اكتب رقم العملية كما في الإيصال.";
-    if (!file) fields.receipt = "أرفق صورة الإيصال.";
-    else if (!RECEIPT_TYPES.includes(file.type)) fields.receipt = "صورة (JPG، PNG) أو PDF فقط.";
-    else if (file.size > MAX_RECEIPT) fields.receipt = "حجم الإيصال أكبر من 5 ميغابايت.";
+    const bad = checkReceipt(file);
+    if (bad) fields.receipt = bad;
     if (Object.keys(fields).length) return setState({ fields });
 
     setBusy(true);
     setState(null);
-    const ext = (file!.name.match(/\.([a-zA-Z0-9]{1,5})$/)?.[1] ?? "jpg").toLowerCase();
-    const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-    const { error } = await createClient().storage.from("payment-receipts").upload(path, file!, { contentType: file!.type });
+    const small = await compressReceipt(file!);
+    const path = `${userId}/${crypto.randomUUID()}.${receiptExtension(small)}`;
+    const { error } = await createClient().storage.from("payment-receipts").upload(path, small, { contentType: small.type });
     if (error) {
       setBusy(false);
       return setState({ error: "تعذّر رفع صورة الإيصال. تحقق من الإنترنت وأعد المحاولة." });
@@ -60,7 +57,7 @@ export function PayForm({ classId, userId, price, periods, payee }: {
 
       <ol className="space-y-4">
         <li className="space-y-2">
-          <p className="font-medium">1. حوّل <span dir="ltr" className="font-display text-lg">{dzd.format(price)} دج</span> عبر BaridiMob إلى:</p>
+          <p className="font-medium">1. حوّل <span dir="ltr" className="font-display text-lg">{dzd.format(price)} دج</span> عبر BaridiMob إلى {payee.collector === "teacher" ? "حساب أستاذك" : "حساب المنصة"}:</p>
           <div className="space-y-1 rounded-2xl border border-white/10 bg-black/25 p-4">
             {payee.name ? <p className="text-sm text-ink-soft">{payee.name}</p> : null}
             <div className="flex flex-wrap items-center gap-3">
@@ -113,7 +110,7 @@ export function PayForm({ classId, userId, price, periods, payee }: {
             {file ? file.name : "اختر صورة الإيصال"}
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
+              accept={RECEIPT_ACCEPT}
               className="sr-only"
               aria-label="صورة الإيصال"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
@@ -123,7 +120,7 @@ export function PayForm({ classId, userId, price, periods, payee }: {
         </li>
       </ol>
 
-      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "جارٍ الإرسال…" : "أرسل الدفعة للمراجعة"}</button>
+      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "جارٍ الإرسال…" : payee.collector === "teacher" ? "أرسل الإيصال لأستاذك" : "أرسل الدفعة للمراجعة"}</button>
     </form>
   );
 }

@@ -1,38 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { recordPayout, reviewPayment, sendTestError, setTeacherVideoHours, updateSettings, updateVideoSettings } from "./actions";
+import { useActionState } from "react";
+import { recordPayout, reviewPayment, reviewSettlement, sendTestError, setTeacherVideoHours, updateSettings, updateVideoSettings } from "./actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
+import { ReviewDecision } from "@/components/review-form";
 
-export function ReviewForm({ paymentId }: { paymentId: string }) {
-  const [state, action] = useActionState(reviewPayment, null as FormState);
-  const [rejecting, setRejecting] = useState(false);
-  if (state?.success) return <FormMessage state={state} />;
-  const p = paymentId.slice(0, 8);
-  return (
-    <form action={action} className="space-y-3" noValidate>
-      <input type="hidden" name="paymentId" value={paymentId} />
-      <FormMessage state={state} />
-      {rejecting ? (
-        <>
-          <div className="space-y-1.5">
-            <label htmlFor={`reason-${p}`} className="block text-sm font-medium">سبب الرفض (يراه الطالب)</label>
-            <input id={`reason-${p}`} name="reason" className="field" defaultValue={state?.values?.reason} placeholder="مثال: المبلغ في الإيصال لا يطابق السعر" />
-            {state?.fields?.reason ? <p className="text-sm text-pen">{state.fields.reason}</p> : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="submit" name="decision" value="reject" className="btn bg-pen text-[#1b0f0d]">ارفض الدفعة</button>
-            <button type="button" className="btn btn-quiet" onClick={() => setRejecting(false)}>إلغاء</button>
-          </div>
-        </>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <button type="submit" name="decision" value="approve" className="btn btn-primary">أكِّد الدفعة</button>
-          <button type="button" className="btn btn-quiet" onClick={() => setRejecting(true)}>رفض…</button>
-        </div>
-      )}
-    </form>
-  );
+export function ReviewForm({ paymentId, settlement = false }: { paymentId: string; settlement?: boolean }) {
+  return settlement
+    ? <ReviewDecision action={reviewSettlement} id={paymentId} reasonFor="الأستاذ" />
+    : <ReviewDecision action={reviewPayment} id={paymentId} />;
 }
 
 export function PayoutForm({ teacherId, balance }: { teacherId: string; balance: number }) {

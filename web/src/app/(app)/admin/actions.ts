@@ -32,6 +32,23 @@ export async function reviewPayment(_: FormState, formData: FormData): Promise<F
   return { success: approve ? "أُكِّدت الدفعة." : "رُفضت الدفعة، وسيرى الطالب السبب." };
 }
 
+export async function reviewSettlement(_: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const settlementId = uuid.safeParse(formData.get("paymentId")).data;
+  const approve = formData.get("decision") === "approve";
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!settlementId) return { error: "الدفعة غير موجودة." };
+  if (!approve && reason.length < 3) return { fields: { reason: "اكتب سبب الرفض ليراه الأستاذ." }, values: { reason } };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("review_fee_settlement", { p_id: settlementId, p_approve: approve, p_reason: approve ? null : reason });
+  if (error) {
+    console.error("reviewSettlement", error.code, error.message);
+    return { error: /already reviewed/i.test(error.message) ? "رُوجعت هذه الدفعة من قبل." : toArabicError(error), values: { reason } };
+  }
+  return { success: approve ? "أُكِّدت عمولة الأستاذ." : "رُفضت الدفعة، وسيرى الأستاذ السبب." };
+}
+
 export async function recordPayout(_: FormState, formData: FormData): Promise<FormState> {
   await requireAdmin();
   const teacherId = uuid.safeParse(formData.get("teacherId")).data;

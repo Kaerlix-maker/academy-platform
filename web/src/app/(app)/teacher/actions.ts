@@ -757,3 +757,97 @@ export async function deleteDeck(formData: FormData) {
   if (error) return console.error("deleteDeck", error.message);
   redirect(`/teacher/classes/${classId}`);
 }
+
+// ------------------------------------------------------------ collecting payments directly
+
+const RIP_RE = /^\d{20}$/;
+
+export async function updateCollection(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const raw = {
+    direct: formData.get("direct") === "on" ? "on" : "",
+    name: String(formData.get("name") ?? "").trim(),
+    rip: String(formData.get("rip") ?? "").replace(/\s/g, ""),
+    ccp: String(formData.get("ccp") ?? "").trim(),
+  };
+  const fields: Record<string, string> = {};
+  if (raw.rip && !RIP_RE.test(raw.rip)) fields.rip = "رقم RIP يتكون من 20 رقمًا.";
+  if (raw.direct && !raw.rip) fields.rip = "أدخل رقم RIP ليرسل لك الطلاب المال.";
+  if (raw.name.length > 100) fields.name = "الاسم طويل جدًا.";
+  if (raw.ccp.length > 40) fields.ccp = "رقم CCP طويل جدًا.";
+  if (Object.keys(fields).length) return { fields, values: raw };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("update_collection_settings", {
+    p_direct: Boolean(raw.direct),
+    p_name: raw.name || null,
+    p_rip: raw.rip || null,
+    p_ccp: raw.ccp || null,
+  });
+  if (error) {
+    console.error("updateCollection", error.code, error.message);
+    return { error: toArabicError(error), values: raw };
+  }
+  revalidatePath("/teacher/earnings");
+  return {
+    success: raw.direct
+      ? "حُفظ. الدفعات الجديدة تصلك مباشرة، وتؤكدها أنت من هذه الصفحة."
+      : "حُفظ. يدفع طلابك للمنصة، وتحوّل لك المنصة حصتك.",
+    values: raw,
+  };
+}
+
+export async function teacherReviewPayment(_: FormState, formData: FormData): Promise<FormState> {
+  await requireTeacher();
+  const paymentId = id(formData.get("paymentId"));
+  const approve = formData.get("decision") === "approve";
+  const reason = String(formData.get("reason") ?? "").trim();
+  if (!paymentId) return { error: "الدفعة غير موجودة." };
+  if (!approve && reason.length < 3) return { fields: { reason: "اكتب سبب الرفض ليراه الطالب." }, values: { reason } };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("teacher_review_payment", { p_payment: paymentId, p_approve: approve, p_reason: approve ? null : reason });
+  if (error) {
+    console.error("teacherReviewPayment", error.code, error.message);
+    const m = error.message;
+    const msg = /already reviewed/i.test(m)
+      ? "رُوجعت هذه الدفعة من قبل."
+      : /fees overdue/i.test(m)
+        ? "عمولة المنصة للشهر الماضي لم تُدفع بعد. أرسلها من قسم «عمولة المنصة» ثم أكّد الدفعات."
+        : toArabicError(error);
+    return { error: msg, values: { reason } };
+  }
+  revalidatePath("/teacher");
+  return { success: approve ? "أُكِّدت الدفعة، وفُتحت الدروس للطالب." : "رُفضت الدفعة، وسيرى الطالب السبب." };
+}
+
+export async function submitFeeSettlement(input: { amount: number; reference: string; receiptPath: string }): Promise<FormState> {
+  const user = await requireTeacher();
+  const reference = input.reference.trim();
+  const values = { amount: String(input.amount), reference };
+  if (!Number.isInteger(input.amount) || input.amount <= 0) return { fields: { amount: "أدخل مبلغًا صحيحًا بالدينار." }, values };
+  if (reference.length < 3 || reference.length > 100) return { fields: { reference: "اكتب رقم العملية كما في الإيصال." }, values };
+  if (!input.receiptPath.startsWith(`${user.id}/`)) return { error: "مسار الإيصال غير صحيح." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("submit_fee_settlement", {
+    p_amount: input.amount,
+    p_reference: reference,
+    p_receipt_path: input.receiptPath,
+  });
+  if (error) {
+    await supabase.storage.from("payment-receipts").remove([input.receiptPath]);
+    console.error("submitFeeSettlement", error.code, error.message);
+    const m = error.message;
+    const msg = /exceeds what you owe/i.test(m)
+      ? "المبلغ أكبر مما عليك للمنصة."
+      : /too many payment submissions/i.test(m)
+        ? "أرسلت دفعات كثيرة اليوم. أعد المحاولة غدًا."
+        : /upload the receipt first/i.test(m)
+          ? "لم يكتمل رفع صورة الإيصال. أعد المحاولة."
+          : toArabicError(error);
+    return { error: msg, values };
+  }
+  revalidatePath("/teacher/earnings");
+  return { success: "وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة." };
+}

@@ -93,7 +93,7 @@ export default async function TeacherHome() {
     .filter((m) => m.academies)
     .map((m) => m.academies!);
 
-  const [ownClasses, staffRes, inviteRes, schoolClasses] = await Promise.all([
+  const [ownClasses, staffRes, inviteRes, schoolClasses, toConfirmRes, feesRes] = await Promise.all([
     academy
       ? supabase.from("classes").select(CLASS_FIELDS).eq("academy_id", academy.id).eq("is_archived", false).order("created_at")
       : Promise.resolve({ data: [] as unknown[], error: null }),
@@ -110,7 +110,14 @@ export default async function TeacherHome() {
           .eq("is_archived", false)
           .order("created_at")
       : Promise.resolve({ data: [] as unknown[], error: null }),
+    academy
+      ? supabase.from("payments").select("id", { count: "exact", head: true })
+          .eq("teacher_id", user.id).eq("collected_by", "teacher").eq("status", "pending")
+      : Promise.resolve({ count: 0 }),
+    academy ? supabase.rpc("teacher_fees", { p_teacher: user.id }) : Promise.resolve({ data: null }),
   ]);
+  const toConfirm = toConfirmRes.count ?? 0;
+  const feesOverdue = Boolean((feesRes.data as { overdue: boolean }[] | null)?.[0]?.overdue);
   const loadError = ownClasses.error || staffRes.error || schoolClasses.error;
   if (loadError) console.error("teacher home", loadError.message);
 
@@ -140,6 +147,17 @@ export default async function TeacherHome() {
   return (
     <>
       {loadError ? <p role="alert" className="glass rounded-2xl p-4 text-pen">تعذّر تحميل بعض البيانات. حدّث الصفحة.</p> : null}
+      {feesOverdue ? (
+        <Link href="/teacher/earnings#fees" role="alert" className="glass block rounded-2xl p-4 text-pen">
+          عمولة المنصة للشهر الماضي متأخرة. ادفعها لتتمكن من تأكيد دفعات طلابك ←
+        </Link>
+      ) : null}
+      {toConfirm > 0 ? (
+        <Link href="/teacher/earnings#confirm" className="glass flex items-center justify-between gap-3 rounded-2xl p-4">
+          <span><b>{dzd.format(toConfirm)}</b> {toConfirm === 1 ? "دفعة تنتظر" : "دفعات تنتظر"} تأكيدك</span>
+          <span className="btn btn-primary py-1.5 text-sm">راجعها</span>
+        </Link>
+      ) : null}
 
       {academy ? (
         <>

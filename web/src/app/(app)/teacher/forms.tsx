@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { FileUp } from "lucide-react";
+import { FileUp, Receipt } from "lucide-react";
 import {
   createAcademy,
   createAssignment,
@@ -22,12 +22,18 @@ import {
   joinSchool,
   recordLessonFile,
   recordStaffPayout,
+  submitFeeSettlement,
+  teacherReviewPayment,
+  updateCollection,
   updateAssignment,
   updateLesson,
 } from "./actions";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 import { createClient } from "@/lib/supabase/client";
 import { ACCEPT_ATTR, checkFile, storageKey } from "@/lib/media";
+import { checkReceipt, compressReceipt, receiptExtension, RECEIPT_ACCEPT } from "@/lib/receipt";
+import { groupRip } from "@/lib/period";
+import { ReviewDecision } from "@/components/review-form";
 
 function useResetOnSuccess(state: FormState) {
   const ref = useRef<HTMLFormElement>(null);
@@ -611,6 +617,117 @@ export function PublishDeckForm({ deckId, published }: { deckId: string; publish
       <input type="hidden" name="publish" value={published ? "0" : "1"} />
       <FormMessage state={state} />
       <SubmitButton pendingText="…">{published ? "أخفِ عن الطلاب" : "انشر للطلاب"}</SubmitButton>
+    </form>
+  );
+}
+
+// ------------------------------------------------------------ collecting payments directly
+
+export function CollectionForm({ initial }: { initial: { direct: boolean; name: string | null; rip: string | null; ccp: string | null } }) {
+  const [state, action] = useActionState(updateCollection, null as FormState);
+  const v = state?.values;
+  const [direct, setDirect] = useState(v ? v.direct === "on" : initial.direct);
+  return (
+    <form action={action} className="space-y-4" noValidate>
+      <FormMessage state={state} />
+      <fieldset className="space-y-2">
+        <legend className="mb-1 font-medium">أين يدفع طلابك؟</legend>
+        <label className="flex items-start gap-3 rounded-2xl border border-white/10 p-3">
+          <input type="radio" name="mode" checked={!direct} onChange={() => setDirect(false)} className="mt-1.5" />
+          <span><b>للمنصة</b><br /><span className="text-sm text-ink-soft">الإدارة تراجع الإيصالات وتحوّل لك حصتك.</span></span>
+        </label>
+        <label className="flex items-start gap-3 rounded-2xl border border-white/10 p-3">
+          <input type="radio" name="mode" checked={direct} onChange={() => setDirect(true)} className="mt-1.5" />
+          <span><b>لي مباشرة</b><br /><span className="text-sm text-ink-soft">يصلك المال فورًا وتؤكد الإيصالات بنفسك، وتدفع للمنصة 500 دج عن كل دفعة مؤكَّدة في بداية الشهر التالي.</span></span>
+        </label>
+      </fieldset>
+      {direct ? <input type="hidden" name="direct" value="on" /> : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field idPrefix="col" label="اسم صاحب الحساب" name="name" state={state} defaultValue={v?.name ?? initial.name ?? ""} maxLength={100} />
+        <Field idPrefix="col" label="رقم RIP (بريدي موب)" name="rip" state={state} defaultValue={v?.rip ?? initial.rip ?? ""} dir="ltr" inputMode="numeric"
+          hint="20 رقمًا، يظهر لطلابك عند الدفع." />
+        <Field idPrefix="col" label="رقم CCP (اختياري)" name="ccp" state={state} defaultValue={v?.ccp ?? initial.ccp ?? ""} dir="ltr" />
+      </div>
+      <SubmitButton pendingText="جارٍ الحفظ…">احفظ</SubmitButton>
+    </form>
+  );
+}
+
+export function TeacherReviewForm({ paymentId }: { paymentId: string }) {
+  return <ReviewDecision action={teacherReviewPayment} id={paymentId} />;
+}
+
+export function FeeSettlementForm({ userId, owed, payee }: {
+  userId: string;
+  owed: number;
+  payee: { name: string | null; rip: string | null; ccp: string | null };
+}) {
+  const [amount, setAmount] = useState(String(owed));
+  const [reference, setReference] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [state, setState] = useState<FormState>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!payee.rip) return <p className="text-sm text-ink-soft">لم تُضبط بعد معلومات الدفع للمنصة. تواصل مع الإدارة.</p>;
+  if (state?.success) return <FormMessage state={state} />;
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const n = Number(amount);
+    const fields: Record<string, string> = {};
+    if (!Number.isInteger(n) || n <= 0) fields.amount = "أدخل مبلغًا صحيحًا بالدينار.";
+    else if (n > owed) fields.amount = "المبلغ أكبر مما عليك للمنصة.";
+    if (reference.trim().length < 3) fields.reference = "اكتب رقم العملية كما في الإيصال.";
+    const bad = checkReceipt(file);
+    if (bad) fields.receipt = bad;
+    if (Object.keys(fields).length) return setState({ fields });
+
+    setBusy(true);
+    setState(null);
+    const small = await compressReceipt(file!);
+    const path = `${userId}/fees-${crypto.randomUUID()}.${receiptExtension(small)}`;
+    const { error } = await createClient().storage.from("payment-receipts").upload(path, small, { contentType: small.type });
+    if (error) {
+      setBusy(false);
+      return setState({ error: "تعذّر رفع صورة الإيصال. تحقق من الإنترنت وأعد المحاولة." });
+    }
+    const result = await submitFeeSettlement({ amount: n, reference, receiptPath: path });
+    setBusy(false);
+    setState(result);
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
+      <FormMessage state={state} />
+      <div className="space-y-1 rounded-2xl border border-white/10 bg-black/25 p-4">
+        <p className="text-sm text-ink-soft">حوّل العمولة عبر BaridiMob إلى حساب المنصة{payee.name ? ` (${payee.name})` : ""}:</p>
+        <p dir="ltr" data-testid="platform-rip" className="text-lg font-bold tracking-wider">{groupRip(payee.rip)}</p>
+        {payee.ccp ? <p className="text-sm text-ink-soft">أو CCP: <span dir="ltr">{payee.ccp}</span></p> : null}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <label htmlFor="fee-amount" className="block text-sm font-medium">المبلغ (دج)</label>
+          <input id="fee-amount" value={amount} onChange={(e) => setAmount(e.target.value)} type="number" min={1} max={owed} inputMode="numeric" dir="ltr" className="field"
+            aria-invalid={state?.fields?.amount ? true : undefined} />
+          {state?.fields?.amount ? <p className="text-sm text-pen">{state.fields.amount}</p> : null}
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="fee-reference" className="block text-sm font-medium">رقم العملية</label>
+          <input id="fee-reference" value={reference} onChange={(e) => setReference(e.target.value)} dir="ltr" maxLength={100} className="field"
+            aria-invalid={state?.fields?.reference ? true : undefined} />
+          {state?.fields?.reference ? <p className="text-sm text-pen">{state.fields.reference}</p> : null}
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <label className="btn btn-quiet cursor-pointer">
+          <Receipt aria-hidden className="h-4 w-4" />
+          {file ? file.name : "اختر صورة الإيصال"}
+          <input type="file" accept={RECEIPT_ACCEPT} className="sr-only" aria-label="صورة إيصال العمولة"
+            onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        </label>
+        {state?.fields?.receipt ? <p className="text-sm text-pen">{state.fields.receipt}</p> : null}
+      </div>
+      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "جارٍ الإرسال…" : "أرسل العمولة للمراجعة"}</button>
     </form>
   );
 }

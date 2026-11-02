@@ -44,7 +44,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
     { data: mastery },
     { data: cardsSummary },
     { data: payments },
-    { data: settings },
+    { data: payeeRaw },
   ] = await Promise.all([
     open ? supabase.from("lessons").select("id, title, video_url, lesson_files(count)").eq("class_id", id).order("position") : none,
     open
@@ -75,9 +75,10 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
       .eq("class_id", id)
       .eq("student_id", user.id)
       .order("submitted_at", { ascending: false }),
-    supabase.from("platform_settings").select("payee_name, baridimob_rip, ccp_account").maybeSingle(),
+    supabase.rpc("payee_for_class", { p_class: id }),
   ]);
   if (error) console.error("student class", error.message);
+  const payee = payeeRaw as { collector: "platform" | "teacher"; name: string | null; rip: string | null; ccp: string | null } | null;
   const now = new Date();
   const thisMonth = periodOf(now);
   const months = [thisMonth, nextPeriod(thisMonth)];
@@ -287,7 +288,12 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
             userId={user.id}
             price={cls.monthly_price_dzd}
             periods={payable}
-            payee={{ name: settings?.payee_name ?? null, rip: settings?.baridimob_rip ?? null, ccp: settings?.ccp_account ?? null }}
+            payee={{
+              collector: payee?.collector ?? "platform",
+              name: payee?.name ?? null,
+              rip: payee?.rip ?? null,
+              ccp: payee?.ccp ?? null,
+            }}
           />
         ) : (
           <p className="text-ink-soft">اشتراكك للشهر الحالي والقادم مسجّل.</p>

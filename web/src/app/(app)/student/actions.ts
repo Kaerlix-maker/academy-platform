@@ -161,7 +161,7 @@ export async function submitPayment(input: {
   if (!input.receiptPath.startsWith(`${user.id}/`)) return { error: "مسار الإيصال غير صحيح." };
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("submit_baridimob_payment", {
+  const { data: paymentId, error } = await supabase.rpc("submit_baridimob_payment", {
     p_class: classId,
     p_period: input.period,
     p_reference: reference,
@@ -173,7 +173,12 @@ export async function submitPayment(input: {
     return { error: paymentError(error) };
   }
   revalidatePath(`/student/classes/${classId}`);
-  return { success: "وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة، وتبقى دروسك مفتوحة أثناء المراجعة." };
+  const { data: row } = await supabase.from("payments").select("collected_by").eq("id", paymentId as string).maybeSingle();
+  return {
+    success: row?.collected_by === "teacher"
+      ? "وصل إيصالك إلى أستاذك، وسيؤكده بعد التحقق من حسابه. تبقى دروسك مفتوحة أثناء المراجعة."
+      : "وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة، وتبقى دروسك مفتوحة أثناء المراجعة.",
+  };
 }
 
 export async function submitQuiz(_: FormState, formData: FormData): Promise<FormState> {
