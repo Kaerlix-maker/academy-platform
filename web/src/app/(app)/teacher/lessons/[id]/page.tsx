@@ -49,6 +49,7 @@ export default async function LessonEditPage({ params }: { params: Promise<{ id:
           <h1 className="mb-5 text-2xl font-semibold">تعديل الدرس</h1>
           <LessonEditor
             lesson={{ id: lesson.id, title: lesson.title, body: lesson.body, video_url: lesson.video_url, is_published: lesson.is_published }}
+            linkField={!enabled || Boolean(lesson.video_url)}
           />
         </section>
 

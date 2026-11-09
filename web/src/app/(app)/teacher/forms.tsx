@@ -134,7 +134,9 @@ export function NewLessonForm({ classId }: { classId: string }) {
 
 type Lesson = { id: string; title: string; body: string; video_url: string | null; is_published: boolean };
 
-export function LessonEditor({ lesson }: { lesson: Lesson }) {
+// Recorded videos are uploaded to the platform; the external link field only
+// shows while upload is off, or to let a teacher clear an old link.
+export function LessonEditor({ lesson, linkField = true }: { lesson: Lesson; linkField?: boolean }) {
   const [state, action] = useActionState(updateLesson, null as FormState);
   const v = state?.values;
   return (
@@ -154,7 +156,7 @@ export function LessonEditor({ lesson }: { lesson: Lesson }) {
         />
         {state?.fields?.body ? <p className="text-sm text-pen">{state.fields.body}</p> : null}
       </div>
-      <Field
+      {linkField ? <Field
         label="رابط فيديو (اختياري)"
         name="videoUrl"
         type="url"
@@ -163,7 +165,7 @@ export function LessonEditor({ lesson }: { lesson: Lesson }) {
         defaultValue={v?.videoUrl ?? lesson.video_url ?? ""}
         placeholder="https://youtu.be/..."
         hint="YouTube (يُعرض داخل الدرس)، أو Google Drive، أو Vimeo"
-      />
+      /> : null}
       <label className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/20 p-4">
         <input type="checkbox" name="publish" defaultChecked={lesson.is_published} className="h-5 w-5 accent-[var(--board)]" />
         <span>
