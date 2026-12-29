@@ -1,19 +1,15 @@
-"use client";
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { ResetForm } from "./reset-form";
 
-import { useActionState } from "react";
-import { updatePassword } from "../actions";
-import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
+export const metadata: Metadata = { title: "كلمة سر جديدة" };
 
-// Reached from the password-reset email (the callback route created a session).
-export default function ResetPasswordPage() {
-  const [state, action] = useActionState(updatePassword, null as FormState);
-  return (
-    <form action={action} className="space-y-5" noValidate>
-      <h1 className="text-2xl font-bold">كلمة سر جديدة</h1>
-      <FormMessage state={state} />
-      <Field label="كلمة السر الجديدة" name="password" type="password" autoComplete="new-password" dir="ltr" required state={state} hint="8 أحرف على الأقل" />
-      <Field label="أعد كتابتها" name="confirm" type="password" autoComplete="new-password" dir="ltr" required state={state} />
-      <SubmitButton pendingText="جارٍ الحفظ…" className="w-full">احفظ كلمة السر</SubmitButton>
-    </form>
-  );
+// Reached from the password-reset email, which created a session. Without one the
+// form could only fail after the person has typed a new password.
+export default async function ResetPasswordPage() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims?.sub) redirect("/forgot-password?error=link");
+  return <ResetForm />;
 }

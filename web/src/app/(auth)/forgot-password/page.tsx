@@ -1,24 +1,15 @@
-"use client";
+import type { Metadata } from "next";
+import { ForgotForm } from "./forgot-form";
 
-import Link from "next/link";
-import { useActionState } from "react";
-import { requestPasswordReset } from "../actions";
-import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
+export const metadata: Metadata = { title: "نسيت كلمة السر" };
 
-export default function ForgotPasswordPage() {
-  const [state, action] = useActionState(requestPasswordReset, null as FormState);
-  return (
-    <form action={action} className="space-y-5" noValidate>
-      <h1 className="text-2xl font-bold">نسيت كلمة السر</h1>
-      <p className="text-sm text-ink-soft">أدخل بريدك، وسنرسل لك رابطًا لاختيار كلمة سر جديدة.</p>
-      <FormMessage state={state} />
-      {!state?.success && (
-        <>
-          <Field label="البريد الإلكتروني" name="email" type="email" autoComplete="email" dir="ltr" required state={state} />
-          <SubmitButton pendingText="جارٍ الإرسال…" className="w-full">أرسل الرابط</SubmitButton>
-        </>
-      )}
-      <Link href="/login" className="block text-center text-sm text-board-strong underline-offset-4 hover:underline">العودة إلى تسجيل الدخول</Link>
-    </form>
-  );
+const PROBLEMS: Record<string, string> = {
+  link: "الرابط منتهي الصلاحية أو استُعمل من قبل. اطلب رابطًا جديدًا.",
+  device: "افتح الرابط في نفس الجهاز والمتصفح اللذين طلبته منهما، أو اطلب رابطًا جديدًا من هنا.",
+};
+
+export default async function ForgotPasswordPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
+  const problem = error === "link" || error === "device" ? PROBLEMS[error] : undefined;
+  return <ForgotForm initial={problem ? { error: problem } : null} />;
 }

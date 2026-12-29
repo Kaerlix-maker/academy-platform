@@ -16,7 +16,9 @@ export function PayForm({ classId, userId, price, periods, payee }: {
   periods: string[];
   payee: { collector: "platform" | "teacher"; name: string | null; rip: string | null; ccp: string | null };
 }) {
-  const [period, setPeriod] = useState(periods[0]);
+  const [chosen, setPeriod] = useState(periods[0]);
+  // the list shrinks once a month is paid; never keep a month that left it
+  const period = periods.includes(chosen) ? chosen : periods[0];
   const [reference, setReference] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [state, setState] = useState<FormState>(null);
@@ -37,16 +39,18 @@ export function PayForm({ classId, userId, price, periods, payee }: {
 
     setBusy(true);
     setState(null);
-    const small = await compressReceipt(file!);
-    const path = `${userId}/${crypto.randomUUID()}.${receiptExtension(small)}`;
-    const { error } = await createClient().storage.from("payment-receipts").upload(path, small, { contentType: small.type });
-    if (error) {
+    try {
+      const small = await compressReceipt(file!);
+      const path = `${userId}/${crypto.randomUUID()}.${receiptExtension(small)}`;
+      const { error } = await createClient().storage.from("payment-receipts").upload(path, small, { contentType: small.type });
+      if (error) return setState({ error: "تعذّر رفع صورة الإيصال. تحقق من الإنترنت وأعد المحاولة." });
+      setState(await submitPayment({ classId, period, reference, receiptPath: path }));
+    } catch {
+      // the connection dropped: the payment may or may not have arrived
+      setState({ error: "انقطع الاتصال أثناء الإرسال. حدّث الصفحة وتحقق من سجل الدفعات قبل أن تعيد الإرسال." });
+    } finally {
       setBusy(false);
-      return setState({ error: "تعذّر رفع صورة الإيصال. تحقق من الإنترنت وأعد المحاولة." });
     }
-    const result = await submitPayment({ classId, period, reference, receiptPath: path });
-    setBusy(false);
-    setState(result);
   }
 
   if (state?.success) return <FormMessage state={state} />;

@@ -22,6 +22,17 @@ test("protected pages redirect to login", async ({ page }) => {
   await expect(page).toHaveURL(/\/login\?next=%2Fteacher/);
 });
 
+test("the page and its query survive the login redirect", async ({ page }) => {
+  await page.goto("/parent?x=1");
+  await expect(page).toHaveURL(/\/login\?next=%2Fparent%3Fx%3D1/);
+});
+
+test("reset password without a valid link asks for a new link", async ({ page }) => {
+  await page.goto("/reset-password");
+  await expect(page).toHaveURL(/\/forgot-password\?error=link/);
+  await expect(page.locator("p[role=alert]")).toContainText("منتهي الصلاحية");
+});
+
 test("wrong password shows a clear Arabic error", async ({ page }) => {
   await page.goto("/login");
   await page.fill("#f-email", "nobody-e2e@example.com");

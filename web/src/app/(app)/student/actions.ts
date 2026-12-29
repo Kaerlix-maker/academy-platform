@@ -143,6 +143,7 @@ function paymentError(error: { message?: string }) {
   if (/too many payment submissions/i.test(m)) return "أرسلت دفعات كثيرة اليوم. أعد المحاولة غدًا.";
   if (/already pending or confirmed/i.test(m)) return "لديك دفعة لهذا الشهر قيد المراجعة أو مؤكَّدة.";
   if (/not a member/i.test(m)) return "لست عضوًا في هذا القسم.";
+  if (/class is archived/i.test(m)) return "هذا القسم مغلق، فلا يمكن الدفع له. تواصل مع أستاذك.";
   return toArabicError(error);
 }
 
@@ -173,11 +174,17 @@ export async function submitPayment(input: {
     return { error: paymentError(error) };
   }
   revalidatePath(`/student/classes/${classId}`);
-  const { data: row } = await supabase.from("payments").select("collected_by").eq("id", paymentId as string).maybeSingle();
+  // A second try after a rejection does not open the lessons before it is
+  // confirmed, so ask the database instead of promising it.
+  const [{ data: row }, { data: access }] = await Promise.all([
+    supabase.from("payments").select("collected_by").eq("id", paymentId as string).maybeSingle(),
+    supabase.rpc("my_class_access", { p_class: classId }),
+  ]);
+  const lessons = access === "open" ? "دروسك مفتوحة أثناء المراجعة." : "تُفتح دروسك بعد التأكيد.";
   return {
     success: row?.collected_by === "teacher"
-      ? "وصل إيصالك إلى أستاذك، وسيؤكده بعد التحقق من حسابه. تبقى دروسك مفتوحة أثناء المراجعة."
-      : "وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة، وتبقى دروسك مفتوحة أثناء المراجعة.",
+      ? `وصل إيصالك إلى أستاذك، وسيؤكده بعد التحقق من حسابه. ${lessons}`
+      : `وصلت دفعتك. ستراجعها الإدارة وتؤكدها عادة خلال 24 ساعة. ${lessons}`,
   };
 }
 
