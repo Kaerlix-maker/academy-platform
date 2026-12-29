@@ -10,7 +10,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!z.uuid().safeParse(id).success) return new NextResponse("Not found", { status: 404 });
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
-  if (!claims) return NextResponse.redirect(new URL("/login", request.url));
+  if (!claims) return NextResponse.redirect(new URL(`/login?next=/live/${id}`, request.url));
   let { data: url, error } = await supabase.rpc("join_live_session", { p_session: id });
   if (error?.code === "PGRST202") {
     // attendance function not installed yet: still let the student in (RLS decides who sees the session)

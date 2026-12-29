@@ -5,7 +5,7 @@
     <h2 style="margin:24px 0 8px">أهلًا بك 👋</h2>
     <p style="line-height:1.8;color:#c9cde6">اضغط الزر لتأكيد بريدك وتفعيل حسابك في يحيى أكاديمي.</p>
     <p style="text-align:center;margin:28px 0">
-      <a href="{{ .ConfirmationURL }}" style="background:#f5c542;color:#1a1f35;text-decoration:none;font-weight:bold;border-radius:999px;padding:12px 28px;display:inline-block">تأكيد البريد</a>
+      <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/dashboard" style="background:#f5c542;color:#1a1f35;text-decoration:none;font-weight:bold;border-radius:999px;padding:12px 28px;display:inline-block">تأكيد البريد</a>
     </p>
     <p style="font-size:13px;color:#8d92b3;line-height:1.7">إذا لم تنشئ حسابًا عندنا، تجاهل هذه الرسالة.</p>
   </div>

@@ -686,16 +686,17 @@ export function FeeSettlementForm({ userId, owed, payee }: {
 
     setBusy(true);
     setState(null);
-    const small = await compressReceipt(file!);
-    const path = `${userId}/fees-${crypto.randomUUID()}.${receiptExtension(small)}`;
-    const { error } = await createClient().storage.from("payment-receipts").upload(path, small, { contentType: small.type });
-    if (error) {
+    try {
+      const small = await compressReceipt(file!);
+      const path = `${userId}/fees-${crypto.randomUUID()}.${receiptExtension(small)}`;
+      const { error } = await createClient().storage.from("payment-receipts").upload(path, small, { contentType: small.type });
+      if (error) return setState({ error: "تعذّر رفع صورة الإيصال. تحقق من الإنترنت وأعد المحاولة." });
+      setState(await submitFeeSettlement({ amount: n, reference, receiptPath: path }));
+    } catch {
+      setState({ error: "انقطع الاتصال أثناء الإرسال. حدّث الصفحة وتحقق من القائمة قبل أن تعيد الإرسال." });
+    } finally {
       setBusy(false);
-      return setState({ error: "تعذّر رفع صورة الإيصال. تحقق من الإنترنت وأعد المحاولة." });
     }
-    const result = await submitFeeSettlement({ amount: n, reference, receiptPath: path });
-    setBusy(false);
-    setState(result);
   }
 
   return (

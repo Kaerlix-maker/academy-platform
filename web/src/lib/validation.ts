@@ -8,14 +8,15 @@ const trimmed = (min: number, max: number, tooShort: string, tooLong: string) =>
 
 export const emailSchema = z
   .string()
-  .trim()
-  .toLowerCase()
+  // Arabic keyboards and copy-paste add invisible direction marks
+  .transform((s) => s.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "").trim().toLowerCase())
   .pipe(z.email("أدخل بريدًا إلكترونيًا صحيحًا"));
 
 export const passwordSchema = z
   .string()
   .min(8, "كلمة السر يجب أن تكون 8 أحرف على الأقل")
-  .max(72, "كلمة السر طويلة جدًا (72 حرفًا كحد أقصى)");
+  // Supabase counts bytes, and an Arabic letter takes two
+  .refine((p) => new TextEncoder().encode(p).length <= 72, "كلمة السر طويلة جدًا (72 حرفًا لاتينيًا أو 36 حرفًا عربيًا كحد أقصى)");
 
 export const signUpSchema = z.object({
   fullName: trimmed(2, 100, "اكتب اسمك الكامل (حرفان على الأقل)", "الاسم طويل جدًا"),

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { GraduationCap, Presentation, Users } from "lucide-react";
 import { signUp } from "../actions";
+import { ResendForm } from "../resend-form";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 
 const TYPES = [
@@ -20,6 +21,7 @@ export function SignupForm() {
       <div className="space-y-4 text-center">
         <h1 className="text-2xl font-bold">تحقق من بريدك</h1>
         <FormMessage state={state} />
+        <ResendForm email={state.values?.email ?? ""} />
         <Link href="/login" className="btn btn-quiet">العودة إلى تسجيل الدخول</Link>
       </div>
     );

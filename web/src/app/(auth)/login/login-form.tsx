@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { signIn } from "../actions";
+import { ResendForm } from "../resend-form";
 import { Field, FormMessage, SubmitButton, type FormState } from "@/components/form";
 
-export function LoginForm({ next, linkError }: { next?: string; linkError: boolean }) {
+export function LoginForm({ next, linkError, confirmed }: { next?: string; linkError: boolean; confirmed: boolean }) {
   const initial: FormState = linkError
     ? { error: "الرابط منتهي الصلاحية أو استُعمل من قبل. سجّل الدخول، أو اطلب رابطًا جديدًا." }
-    : null;
+    : confirmed
+      ? { success: "تم تأكيد بريدك. سجّل الدخول الآن." }
+      : null;
   const [state, action] = useActionState(signIn, initial);
   return (
+    <div className="space-y-5">
     <form action={action} className="space-y-5" noValidate>
       <h1 className="text-2xl font-bold">تسجيل الدخول</h1>
       <FormMessage state={state} />
@@ -23,5 +27,10 @@ export function LoginForm({ next, linkError }: { next?: string; linkError: boole
         <Link href="/signup" className="text-board-strong underline-offset-4 hover:underline">ليس لديك حساب؟ أنشئ حسابًا</Link>
       </div>
     </form>
+    {state?.values?.unconfirmed ? <ResendForm key={state.values.email} email={state.values.email} /> : null}
+    {linkError && !state?.values ? (
+      <Link href="/resend-confirmation" className="block text-center text-sm text-board-strong underline-offset-4 hover:underline">لم تؤكّد بريدك بعد؟ اطلب رسالة جديدة</Link>
+    ) : null}
+    </div>
   );
 }

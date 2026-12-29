@@ -87,6 +87,7 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
   );
   const payable = months.filter((m) => !live.has(m));
   const current = (payments ?? []).find((p) => p.period_month === thisMonth && p.status !== "rejected");
+  const rejectedNow = (payments ?? []).some((p) => p.period_month === thisMonth && p.status === "rejected");
 
   return (
     <>
@@ -115,8 +116,16 @@ export default async function StudentClassPage({ params }: { params: Promise<{ i
           <div>
             <h2 className="text-lg font-semibold">دروس هذا القسم مقفلة</h2>
             <p className="text-ink-soft">
-              انتهت مهلة الأيام الأولى ولم يُسجَّل اشتراك هذا الشهر ({new Intl.NumberFormat("ar-DZ").format(cls.monthly_price_dzd)} دج).
-              ادفع من قسم الاشتراك في الأسفل، وتُفتح الدروس فور إرسال الدفعة.
+              {current ? (
+                "دفعة هذا الشهر قيد المراجعة، وتُفتح الدروس بعد تأكيدها."
+              ) : rejectedNow ? (
+                "رُفضت دفعة هذا الشهر. السبب في سجل الدفعات في الأسفل. أرسل دفعة صحيحة، وتُفتح الدروس بعد تأكيدها."
+              ) : (
+                <>
+                  انتهت مهلة الأيام الأولى ولم يُسجَّل اشتراك هذا الشهر ({new Intl.NumberFormat("ar-DZ").format(cls.monthly_price_dzd)} دج).
+                  ادفع من قسم الاشتراك في الأسفل، وتُفتح الدروس فور إرسال الدفعة.
+                </>
+              )}
             </p>
           </div>
         </section>

@@ -11,7 +11,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!videoEnabled() || !z.uuid().safeParse(id).success) return new NextResponse("Not found", { status: 404 });
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
-  if (!claims) return NextResponse.redirect(new URL("/login", request.url));
+  if (!claims) return NextResponse.redirect(new URL(`/login?next=/video/${id}`, request.url));
   const { data: video } = await supabase.from("lesson_videos").select("object_key, status").eq("id", id).maybeSingle();
   if (!video || video.status !== "ready") return new NextResponse("Not found", { status: 404 });
   const res = NextResponse.redirect(await presignGet(video.object_key), 302);
